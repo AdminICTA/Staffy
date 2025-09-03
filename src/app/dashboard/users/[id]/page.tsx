@@ -111,19 +111,21 @@ export default function UserProfilePage() {
                 </Card>
 
                  {/* Inventory Checklist */}
-                <Card className="p-4">
-                    <h3 className="font-semibold mb-3 flex items-center gap-2"><Check className="h-5 w-5 text-primary" /> Inventory</h3>
-                    <Separator className="mb-3" />
-                    <div className="space-y-2">
-                        <InventoryItem label="PC / Laptop" value={user.inventory.pcLaptop} />
-                        <InventoryItem label="LGN Account" value={user.inventory.lgnAccount} />
-                        <InventoryItem label="Router" value={user.inventory.router} />
-                        <InventoryItem label="UPS" value={user.inventory.ups} />
-                         {user.inventory.printer && (
-                            <p className="text-sm pt-2"><strong>Printer:</strong> <span className="text-muted-foreground">{user.inventory.printer}</span></p>
-                        )}
-                    </div>
-                </Card>
+                 {user.inventory && (
+                  <Card className="p-4">
+                      <h3 className="font-semibold mb-3 flex items-center gap-2"><Check className="h-5 w-5 text-primary" /> Inventory</h3>
+                      <Separator className="mb-3" />
+                      <div className="space-y-2">
+                          <InventoryItem label="PC / Laptop" value={user.inventory.pcLaptop} />
+                          <InventoryItem label="LGN Account" value={user.inventory.lgnAccount} />
+                          <InventoryItem label="Router" value={user.inventory.router} />
+                          <InventoryItem label="UPS" value={user.inventory.ups} />
+                          {user.inventory.printer && (
+                              <p className="text-sm pt-2"><strong>Printer:</strong> <span className="text-muted-foreground">{user.inventory.printer}</span></p>
+                          )}
+                      </div>
+                  </Card>
+                 )}
             </div>
             
              {/* Working History */}
