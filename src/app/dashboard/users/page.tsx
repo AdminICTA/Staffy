@@ -229,6 +229,8 @@ export default function UsersPage() {
 
 
   const avatarPreview = form.watch('avatar');
+  const isSubmitting = form.formState.isSubmitting;
+  const isUploadingImage = isSubmitting && avatarPreview && avatarPreview.startsWith('data:image');
 
   return (
     <div className="flex flex-col gap-8">
@@ -342,8 +344,10 @@ export default function UsersPage() {
             </div>
             <DialogFooter className="mt-4">
                 <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-                <Button type="submit" disabled={form.formState.isSubmitting}>
-                    {form.formState.isSubmitting
+                <Button type="submit" disabled={isSubmitting}>
+                    {isUploadingImage
+                        ? 'Uploading & Saving...'
+                        : isSubmitting
                         ? (editingUser ? 'Saving changes...' : 'Creating user...')
                         : (editingUser ? 'Save Changes' : 'Create User')
                     }
@@ -428,3 +432,5 @@ export default function UsersPage() {
     </div>
   );
 }
+
+    
