@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -61,13 +62,29 @@ export default function SignupPage() {
       await updateProfile(user, {
         displayName: values.fullName,
       });
-
+      
+      // Create a new user document in Firestore
       await setDoc(doc(db, 'users', user.uid), {
-        uid: user.uid,
+        id: user.uid,
         name: values.fullName,
         email: values.email,
-        role: 'Employee',
-        joinedDate: new Date().toISOString().split('T')[0],
+        role: 'Staff', // Default role
+        joinedDate: new Date().toISOString(),
+        avatar: '',
+        nic: '',
+        designation: '',
+        dob: '',
+        mobile: '',
+        appointmentDate: '',
+        workingHistory: [],
+        inventory: {
+          pcLaptop: false,
+          lgnAccount: false,
+          printer: '',
+          router: false,
+          ups: false,
+        },
+        division: 'Unassigned',
       });
       
       router.push('/dashboard');

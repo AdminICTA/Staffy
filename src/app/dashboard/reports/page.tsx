@@ -1,3 +1,4 @@
+
 'use client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -6,24 +7,11 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { Bar, BarChart, CartesianGrid, Pie, PieChart, Sector, XAxis, YAxis } from "recharts";
-import { mockLeaveRequests } from "@/lib/data";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import type { PieSectorDataItem } from 'recharts/types/polar/Pie';
-
-const leaveTypeData = mockLeaveRequests.reduce((acc, req) => {
-  const type = req.leaveType;
-  if (!acc[type]) {
-    acc[type] = 0;
-  }
-  acc[type]++;
-  return acc;
-}, {} as Record<string, number>);
-
-const pieChartData = Object.keys(leaveTypeData).map((key, index) => ({
-  name: key,
-  value: leaveTypeData[key],
-  fill: `hsl(var(--chart-${index + 1}))`,
-}));
+import { LeaveRequest } from "@/lib/types";
+import { collection, onSnapshot } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 
 const leaveByMonthData = [
   { month: "Jan", Approved: 5, Denied: 1 },
@@ -41,6 +29,40 @@ const barChartConfig = {
 
 export default function ReportsPage() {
     const [activeIndex, setActiveIndex] = useState(0);
+    const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+      const unsubscribe = onSnapshot(collection(db, "leaveRequests"), (snapshot) => {
+        const requests: LeaveRequest[] = [];
+        snapshot.forEach((doc) => {
+          requests.push({ id: doc.id, ...doc.data() } as LeaveRequest);
+        });
+        setLeaveRequests(requests);
+        setLoading(false);
+      });
+
+      return () => unsubscribe();
+    }, []);
+
+    const pieChartData = useMemo(() => {
+      if (loading) return [];
+      const leaveTypeData = leaveRequests.reduce((acc, req) => {
+        const type = req.leaveType;
+        if (!acc[type]) {
+          acc[type] = 0;
+        }
+        acc[type]++;
+        return acc;
+      }, {} as Record<string, number>);
+
+      return Object.keys(leaveTypeData).map((key, index) => ({
+        name: key,
+        value: leaveTypeData[key],
+        fill: `hsl(var(--chart-${index + 1}))`,
+      }));
+    }, [leaveRequests, loading]);
+
 
     const onPieEnter = (_: unknown, index: number) => {
         setActiveIndex(index);
@@ -106,25 +128,27 @@ export default function ReportsPage() {
             <CardDescription>Breakdown of all leave requests by their type.</CardDescription>
           </CardHeader>
           <CardContent>
-            <ChartContainer config={{}} className="h-[350px] w-full">
-              <PieChart>
-                 <ChartTooltip
-                    cursor={false}
-                    content={<ChartTooltipContent hideLabel />}
-                />
-                <Pie
-                    activeIndex={activeIndex}
-                    activeShape={activeShape}
-                    data={pieChartData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={80}
-                    outerRadius={120}
-                    dataKey="value"
-                    onMouseEnter={onPieEnter}
-                />
-              </PieChart>
-            </ChartContainer>
+            {loading ? <div className="h-[350px] w-full flex items-center justify-center">Loading...</div> :
+              <ChartContainer config={{}} className="h-[350px] w-full">
+                <PieChart>
+                  <ChartTooltip
+                      cursor={false}
+                      content={<ChartTooltipContent hideLabel />}
+                  />
+                  <Pie
+                      activeIndex={activeIndex}
+                      activeShape={activeShape}
+                      data={pieChartData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={80}
+                      outerRadius={120}
+                      dataKey="value"
+                      onMouseEnter={onPieEnter}
+                  />
+                </PieChart>
+              </ChartContainer>
+            }
           </CardContent>
         </Card>
 

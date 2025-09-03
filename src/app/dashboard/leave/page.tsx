@@ -1,10 +1,12 @@
+
+'use client';
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, PlusCircle } from "lucide-react";
-import { mockLeaveRequests } from "@/lib/data";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -12,8 +14,57 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Textarea } from "@/components/ui/textarea";
+import { useEffect, useState } from "react";
+import type { LeaveRequest, User } from "@/lib/types";
+import { collection, onSnapshot } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 
 export default function LeavePage() {
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const unsubscribe = onSnapshot(collection(db, "leaveRequests"), (snapshot) => {
+      const requests: LeaveRequest[] = [];
+      snapshot.forEach((doc) => {
+        requests.push({ id: doc.id, ...doc.data() } as LeaveRequest);
+      });
+      setLeaveRequests(requests);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const getStatusVariant = (status: LeaveRequest['status']) => {
+    switch (status) {
+      case 'Approved':
+      case 'Recommended':
+        return 'default';
+      case 'Pending':
+        return 'secondary';
+      case 'Denied':
+        return 'destructive';
+      default:
+        return 'secondary';
+    }
+  };
+
+  const getStatusClass = (status: LeaveRequest['status']) => {
+     switch (status) {
+      case 'Approved':
+      case 'Recommended':
+        return 'bg-green-100 text-green-800 border-green-200';
+      case 'Pending':
+        return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+      case 'Denied':
+        return 'bg-red-100 text-red-800 border-red-200';
+      default:
+        return 'bg-gray-100 text-gray-800 border-gray-200';
+    }
+  }
+
+
   return (
     <div className="flex flex-col gap-8">
       <div className="flex items-center justify-between">
@@ -94,30 +145,26 @@ export default function LeavePage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {mockLeaveRequests.map((request) => (
+              {loading ? (
+                 <TableRow>
+                  <TableCell colSpan={5} className="text-center">Loading...</TableCell>
+                </TableRow>
+              ) : leaveRequests.map((request) => (
                 <TableRow key={request.id}>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <Avatar className="hidden h-9 w-9 sm:flex">
-                        <AvatarImage src={request.user.avatar} alt="Avatar" />
-                        <AvatarFallback>{request.user.name.charAt(0)}</AvatarFallback>
-                      </Avatar>
+                       {/* You might need to fetch user details based on request.userId */}
                       <div className="font-medium">{request.user.name}</div>
                     </div>
                   </TableCell>
                   <TableCell>{request.leaveType}</TableCell>
                   <TableCell>
-                    {format(request.startDate, "MMM d, yyyy")} - {format(request.endDate, "MMM d, yyyy")}
+                    {format(new Date(request.startDate), "MMM d, yyyy")} - {format(new Date(request.endDate), "MMM d, yyyy")}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={
-                      request.status === 'Pending' ? 'secondary' : 
-                      request.status === 'Approved' ? 'default' : 'destructive'
-                    } className={`capitalize ${
-                      request.status === 'Approved' ? 'bg-green-100 text-green-800 border-green-200' : 
-                      request.status === 'Denied' ? 'bg-red-100 text-red-800 border-red-200' :
-                      'bg-yellow-100 text-yellow-800 border-yellow-200'
-                    }`}>{request.status}</Badge>
+                    <Badge variant={getStatusVariant(request.status)} className={`capitalize ${getStatusClass(request.status)}`}>
+                      {request.status}
+                    </Badge>
                   </TableCell>
                   <TableCell>
                     <DropdownMenu>
