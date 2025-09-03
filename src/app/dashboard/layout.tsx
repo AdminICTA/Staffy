@@ -35,9 +35,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { usePathname, useRouter } from 'next/navigation'
-import { useAuthState } from 'react-firebase-hooks/auth'
 import { auth, db } from '@/lib/firebase'
-import { signOut } from 'firebase/auth'
+import { signOut, onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth'
 import { useToast } from '@/hooks/use-toast'
 import { doc, onSnapshot } from 'firebase/firestore'
 import type { User } from '@/lib/types'
@@ -57,17 +56,27 @@ export default function DashboardLayout({
   const pathname = usePathname()
   const router = useRouter()
   const { toast } = useToast()
-  const [user, loading, error] = useAuthState(auth)
+  const [user, setUser] = React.useState<FirebaseUser | null>(null);
+  const [loading, setLoading] = React.useState(true);
   const [currentUser, setCurrentUser] = React.useState<User | null>(null)
 
   React.useEffect(() => {
-    if (error) {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        setUser(user);
+      } else {
+        setUser(null);
+        router.push('/login');
+      }
+      setLoading(false);
+    }, (error) => {
       toast({ title: 'Authentication Error', description: error.message, variant: 'destructive' })
-    }
-    if (!loading && !user) {
-      router.push('/login');
-    }
-  }, [user, loading, error, router, toast]);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [router, toast]);
+
 
   React.useEffect(() => {
     if (user) {
@@ -80,6 +89,8 @@ export default function DashboardLayout({
         }
       });
       return () => unsub();
+    } else {
+        setCurrentUser(null)
     }
   }, [user]);
 
@@ -97,11 +108,24 @@ export default function DashboardLayout({
   }
 
   const getInitials = (name: string) => {
+    if (!name) return '';
     return name
       .split(' ')
       .map((n) => n[0])
       .join('');
   };
+
+  if (loading) {
+     return (
+        <div className="flex h-screen items-center justify-center">
+            <p>Loading...</p>
+        </div>
+     )
+  }
+  
+  if (!user) {
+    return null; // or a loading spinner, as the redirect will happen
+  }
 
   return (
     <SidebarProvider>
