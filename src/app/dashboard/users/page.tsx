@@ -10,15 +10,15 @@ import { MoreHorizontal, PlusCircle, Trash2, Upload, Wand2 } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { User, UserRole, WorkingHistoryItem } from "@/lib/types";
+import type { User, UserRole, WorkingHistoryItem } from "@/lib/types";
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, doc, setDoc, deleteDoc } from "firebase/firestore";
+import { collection, onSnapshot, doc, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import Image from "next/image";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Textarea } from "@/components/ui/textarea";
-import { useForm, useFieldArray, Controller } from "react-hook-form";
+import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -106,6 +106,7 @@ export default function UsersPage() {
 
   const handleBorrowImage = async () => {
     try {
+      form.setValue('avatar', 'https://picsum.photos/200/200?grayscale');
       const { dataUri } = await generateUserAvatar({ prompt: "a professional, high-quality headshot of a staff member, suitable for a corporate profile" });
       form.setValue('avatar', dataUri);
     } catch (error) {
@@ -131,7 +132,7 @@ export default function UsersPage() {
       });
 
       // 3. Create user document in Firestore
-      const userDoc: Omit<User, 'id'> = {
+      const userDoc: Omit<User, 'id' | 'joinedDate'> = {
         name: values.name,
         email: values.email,
         nic: values.nic,
@@ -143,10 +144,13 @@ export default function UsersPage() {
         avatar: values.avatar || '',
         inventory: values.inventory,
         workingHistory: values.workingHistory.map(({ id, ...rest }) => rest), // Remove temp id
-        joinedDate: new Date().toISOString(),
+        division: 'Unassigned',
       };
 
-      await setDoc(doc(db, 'users', user.uid), userDoc);
+      await setDoc(doc(db, 'users', user.uid), {
+          ...userDoc,
+          joinedDate: new Date().toISOString()
+      });
 
       toast({
         title: "User Created",
@@ -167,7 +171,6 @@ export default function UsersPage() {
 
 
   const avatarPreview = form.watch('avatar');
-
 
   return (
     <div className="flex flex-col gap-8">
@@ -191,7 +194,7 @@ export default function UsersPage() {
               <DialogTitle className="font-headline">Staff Profile</DialogTitle>
               <DialogDescription>
                 Fill in the details for the new staff member.
-              </DailogDescription>
+              </DialogDescription>
             </DialogHeader>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -243,7 +246,7 @@ export default function UsersPage() {
                       <FormField control={form.control} name="inventory.lgnAccount" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>LGN Account</FormLabel></div></FormItem>)} />
                       <FormField control={form.control} name="inventory.router" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>Router</FormLabel></div></FormItem>)} />
                       <FormField control={form.control} name="inventory.ups" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>UPS</FormLabel></div></FormItem>)} />
-                      <FormField control={form.control} name="inventory.printer" render={({ field }) => (<FormItem className="col-span-2"><FormLabel>Printer Name</FormLabel><FormControl><Input placeholder="e.g., HP LaserJet Pro M404dn" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                      <FormField control={form.control} name="inventory.printer" render={({ field }) => (<FormItem className="col-span-2"><FormLabel>Printer Name</FormLabel><FormControl><Input placeholder="e.g., HP LaserJet Pro M404dn" {...field.value ? { ...field, value: field.value } : { ...field, value: '' }} /></FormControl><FormMessage /></FormItem>)} />
                     </div>
                   </div>
                   
@@ -266,7 +269,7 @@ export default function UsersPage() {
                              }
                            }}>Add Entry</Button>
                        </div>
-                       <div className="space-y-2">
+                       <div className="space-y-2 mt-2">
                           {fields.map((field, index) => (
                             <div key={field.id} className="flex items-center justify-between gap-2 rounded-md bg-muted p-2">
                                 <p className="text-sm">{field.name} at {field.place}</p>
@@ -361,3 +364,5 @@ export default function UsersPage() {
     </div>
   );
 }
+
+    
