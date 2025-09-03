@@ -181,12 +181,11 @@ export default function DashboardPage() {
                   <TableRow key={request.id}>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        {/* Avatar logic might need adjustment based on how user data is linked */}
+                        {/* Avatar logic would need a fetch if not denormalized */}
                         <Avatar className="h-8 w-8">
-                          {/* <AvatarImage src={request.user.avatar} /> */}
-                          <AvatarFallback>{request.user.name.charAt(0)}</AvatarFallback>
+                           <AvatarFallback>{(request.userName || 'U').charAt(0)}</AvatarFallback>
                         </Avatar>
-                        <span className="font-medium">{request.user.name}</span>
+                        <span className="font-medium">{request.userName || request.userId}</span>
                       </div>
                     </TableCell>
                     <TableCell>

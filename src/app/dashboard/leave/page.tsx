@@ -15,7 +15,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Textarea } from "@/components/ui/textarea";
 import { useEffect, useState } from "react";
 import type { LeaveRequest, User } from "@/lib/types";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, onSnapshot, query, where, addDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -25,13 +25,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { CalendarIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
 
 
 const leaveRequestSchema = z.object({
   leaveType: z.enum(['Annual', 'Sick', 'Unpaid', 'Maternity', 'Casual']),
   dates: z.object({
-    from: z.date(),
-    to: z.date(),
+    from: z.date({ required_error: "Start date is required." }),
+    to: z.date({ required_error: "End date is required." }),
   }),
   reason: z.string().min(1, "Reason is required."),
   actingOfficerId: z.string().min(1, "Acting officer is required."),
@@ -45,6 +46,7 @@ export default function LeavePage() {
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<User[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const { toast } = useToast();
 
   const form = useForm<z.infer<typeof leaveRequestSchema>>({
     resolver: zodResolver(leaveRequestSchema),
@@ -77,11 +79,42 @@ export default function LeavePage() {
     }
   }, []);
 
-  const onSubmit = (data: z.infer<typeof leaveRequestSchema>) => {
-    console.log(data);
-    // TODO: Implement Firestore submission logic here
-    setIsModalOpen(false);
-    form.reset();
+  const onSubmit = async (data: z.infer<typeof leaveRequestSchema>) => {
+    try {
+      // This is a simplified submission.
+      // In a real app, you would get the current user's ID
+      const newLeaveRequest = {
+        userId: "CURRENT_USER_ID", // TODO: Replace with actual current user ID
+        leaveType: data.leaveType,
+        startDate: data.dates.from.toISOString(),
+        endDate: data.dates.to.toISOString(),
+        reason: data.reason,
+        actingOfficerId: data.actingOfficerId,
+        recommenderId: data.recommenderId,
+        approverId: data.approverId,
+        status: 'Pending' as const,
+        createdAt: new Date().toISOString(),
+        // Denormalized data for easier display in lists
+        userName: "Current User Name", // TODO: Replace with actual name
+      };
+
+      await addDoc(collection(db, "leaveRequests"), newLeaveRequest);
+
+      toast({
+        title: "Leave Request Submitted",
+        description: "Your request has been sent for approval.",
+      });
+
+      setIsModalOpen(false);
+      form.reset();
+    } catch (error: any) {
+      console.error("Error submitting leave request:", error);
+      toast({
+        variant: "destructive",
+        title: "Submission Failed",
+        description: error.message,
+      });
+    }
   };
 
   const getStatusVariant = (status: LeaveRequest['status']) => {
@@ -169,7 +202,7 @@ export default function LeavePage() {
                   />
                    <FormItem>
                       <FormLabel>Number of Days</FormLabel>
-                      <Input value={leaveDays} disabled />
+                      <Input value={leaveDays.toFixed(0)} disabled />
                     </FormItem>
                 </div>
 
@@ -211,7 +244,7 @@ export default function LeavePage() {
                             mode="range"
                             defaultMonth={field.value?.from}
                             selected={{ from: field.value?.from, to: field.value?.to }}
-                            onSelect={(range) => field.onChange(range)}
+                            onSelect={(range) => range && field.onChange(range)}
                             numberOfMonths={2}
                           />
                         </PopoverContent>
@@ -299,6 +332,7 @@ export default function LeavePage() {
                   />
                 </div>
                 <DialogFooter className="mt-4">
+                   <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
                   <Button type="submit" disabled={form.formState.isSubmitting}>
                     {form.formState.isSubmitting ? "Submitting..." : "Submit Request"}
                   </Button>
@@ -336,7 +370,7 @@ export default function LeavePage() {
                 <TableRow key={request.id}>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <div className="font-medium">{request.user.name}</div>
+                      <div className="font-medium">{request.userName || request.userId}</div>
                     </div>
                   </TableCell>
                   <TableCell>{request.leaveType}</TableCell>

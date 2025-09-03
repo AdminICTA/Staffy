@@ -36,31 +36,17 @@ export interface User {
 export interface LeaveRequest {
   id: string;
   userId: string;
-  user: {
-    name: string;
-    designation: string;
-    division: string;
-  };
   leaveType: 'Annual' | 'Sick' | 'Unpaid' | 'Maternity' | 'Casual';
   startDate: string; // ISO string
   endDate: string; // ISO string
   reason: string;
   status: 'Pending' | 'Recommended' | 'Approved' | 'Denied';
-  actingOfficer: {
-    id: string;
-    name: string;
-  };
-  recommender: {
-    id: string;
-    name: string;
-    status: 'Pending' | 'Recommended' | 'Denied';
-    comment?: string;
-  };
-  approver: {
-    id: string;
-    name: string;
-    status: 'Pending' | 'Approved' | 'Denied';
-    comment?: string;
-  };
+  actingOfficerId: string;
+  recommenderId: string;
+  approverId: string;
   createdAt: string; // ISO string
+  // Optional denormalized data for easier display
+  userName?: string;
+  userDesignation?: string;
+  userDivision?: string;
 }
