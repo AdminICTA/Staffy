@@ -14,8 +14,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { User, UserRole } from "@/lib/types";
 import { useEffect, useState, useRef } from "react";
-import { collection, onSnapshot, doc, setDoc, addDoc, updateDoc } from "firebase/firestore";
-import { auth, db, storage } from "@/lib/firebase";
+import { collection, onSnapshot, doc, setDoc, addDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -24,7 +24,6 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { useToast } from "@/hooks/use-toast";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { v4 as uuidv4 } from 'uuid';
-import { getDownloadURL, ref as storageRef, uploadString } from 'firebase/storage';
 import { useRouter } from "next/navigation";
 
 
@@ -160,14 +159,6 @@ export default function UsersPage() {
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
     try {
-        let avatarUrl = values.avatar || '';
-        // If avatar is a data URL, upload it to storage
-        if (avatarUrl && avatarUrl.startsWith('data:image')) {
-            const imageRef = storageRef(storage, `avatars/${uuidv4()}`);
-            const snapshot = await uploadString(imageRef, avatarUrl, 'data_url');
-            avatarUrl = await getDownloadURL(snapshot.ref);
-        }
-
         const userDocData = {
             name: values.name,
             email: values.email,
@@ -177,15 +168,18 @@ export default function UsersPage() {
             mobile: values.mobile,
             appointmentDate: values.appointmentDate,
             role: values.role,
-            avatar: avatarUrl,
+            avatar: values.avatar || '',
             inventory: values.inventory,
             workingHistory: values.workingHistory.map(({ id, ...rest }) => rest),
             division: values.division || 'Unassigned',
         };
 
         if (editingUser) { // Update existing user
+            const batch = writeBatch(db);
             const userRef = doc(db, 'users', editingUser.id);
-            await updateDoc(userRef, userDocData);
+            batch.update(userRef, userDocData);
+            await batch.commit();
+
             toast({
                 title: "User Updated",
                 description: "The user's profile has been successfully updated.",
@@ -198,14 +192,17 @@ export default function UsersPage() {
             // 2. Update Firebase Auth Profile
             await updateProfile(user, {
                 displayName: values.name,
-                photoURL: avatarUrl,
+                photoURL: values.avatar || '',
             });
             
             // 3. Create user document in Firestore
-            await setDoc(doc(db, 'users', user.uid), {
+            const batch = writeBatch(db);
+            const newUserRef = doc(db, 'users', user.uid);
+            batch.set(newUserRef, {
                 ...userDocData,
                 joinedDate: new Date().toISOString()
             });
+            await batch.commit();
 
             toast({
                 title: "User Created",
@@ -230,7 +227,6 @@ export default function UsersPage() {
 
   const avatarPreview = form.watch('avatar');
   const isSubmitting = form.formState.isSubmitting;
-  const isUploadingImage = isSubmitting && avatarPreview && avatarPreview.startsWith('data:image');
 
   return (
     <div className="flex flex-col gap-8">
@@ -345,9 +341,7 @@ export default function UsersPage() {
             <DialogFooter className="mt-4">
                 <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
                 <Button type="submit" disabled={isSubmitting}>
-                    {isUploadingImage
-                        ? 'Uploading & Saving...'
-                        : isSubmitting
+                    {isSubmitting
                         ? (editingUser ? 'Saving changes...' : 'Creating user...')
                         : (editingUser ? 'Save Changes' : 'Create User')
                     }
@@ -432,5 +426,3 @@ export default function UsersPage() {
     </div>
   );
 }
-
-    
