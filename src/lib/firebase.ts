@@ -11,7 +11,7 @@ const firebaseConfig = {
   projectId: "staffmatrix",
   storageBucket: "staffmatrix.appspot.com",
   messagingSenderId: "494633148741",
-  appId: "YOUR_APP_ID", // Replace this with the App ID from your Firebase console
+  appId: "1:494633148741:web:414e8088faebfb53151e2c", // Replace this with the App ID from your Firebase console
 };
 
 // Initialize Firebase
