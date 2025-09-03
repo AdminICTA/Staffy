@@ -45,8 +45,11 @@ export interface LeaveRequest {
   recommenderId: string;
   approverId: string;
   createdAt: string; // ISO string
-  // Optional denormalized data for easier display
+  // Denormalized data for easier display
   userName?: string;
   userDesignation?: string;
   userDivision?: string;
+  userAvatar?: string;
 }
+
+    

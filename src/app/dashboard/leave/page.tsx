@@ -15,8 +15,8 @@ import { Calendar } from "@/components/ui/calendar";
 import { Textarea } from "@/components/ui/textarea";
 import { useEffect, useState } from "react";
 import type { LeaveRequest, User } from "@/lib/types";
-import { collection, onSnapshot, query, where, addDoc, serverTimestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { collection, onSnapshot, query, where, addDoc, doc, getDoc, updateDoc } from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from 'zod';
@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { CalendarIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { useAuthState } from "react-firebase-hooks/auth";
 
 
 const leaveRequestSchema = z.object({
@@ -47,6 +48,7 @@ export default function LeavePage() {
   const [users, setUsers] = useState<User[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const { toast } = useToast();
+  const [user, authLoading] = useAuthState(auth);
 
   const form = useForm<z.infer<typeof leaveRequestSchema>>({
     resolver: zodResolver(leaveRequestSchema),
@@ -56,6 +58,7 @@ export default function LeavePage() {
   });
 
   useEffect(() => {
+    // Listen for all leave requests
     const unsubscribe = onSnapshot(collection(db, "leaveRequests"), (snapshot) => {
       const requests: LeaveRequest[] = [];
       snapshot.forEach((doc) => {
@@ -64,6 +67,8 @@ export default function LeavePage() {
       setLeaveRequests(requests);
       setLoading(false);
     });
+    
+    // Fetch all users for dropdowns
      const usersUnsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
       const usersData: User[] = [];
       snapshot.forEach((doc) => {
@@ -80,11 +85,22 @@ export default function LeavePage() {
   }, []);
 
   const onSubmit = async (data: z.infer<typeof leaveRequestSchema>) => {
+    if (!user) {
+      toast({ variant: "destructive", title: "Not Authenticated", description: "You must be logged in to submit a request." });
+      return;
+    }
+    
     try {
-      // This is a simplified submission.
-      // In a real app, you would get the current user's ID
+      const userDocRef = doc(db, "users", user.uid);
+      const userDoc = await getDoc(userDocRef);
+
+      if (!userDoc.exists()) {
+        throw new Error("Current user not found in database.");
+      }
+      const currentUserData = userDoc.data() as User;
+
       const newLeaveRequest = {
-        userId: "CURRENT_USER_ID", // TODO: Replace with actual current user ID
+        userId: user.uid,
         leaveType: data.leaveType,
         startDate: data.dates.from.toISOString(),
         endDate: data.dates.to.toISOString(),
@@ -94,8 +110,10 @@ export default function LeavePage() {
         approverId: data.approverId,
         status: 'Pending' as const,
         createdAt: new Date().toISOString(),
-        // Denormalized data for easier display in lists
-        userName: "Current User Name", // TODO: Replace with actual name
+        userName: currentUserData.name,
+        userDesignation: currentUserData.designation,
+        userDivision: currentUserData.division,
+        userAvatar: currentUserData.avatar,
       };
 
       await addDoc(collection(db, "leaveRequests"), newLeaveRequest);
@@ -116,6 +134,21 @@ export default function LeavePage() {
       });
     }
   };
+
+  const handleStatusChange = async (requestId: string, newStatus: LeaveRequest['status']) => {
+      if (!user) {
+         toast({ variant: 'destructive', title: 'Not authorized' });
+         return;
+      }
+      try {
+          const requestRef = doc(db, 'leaveRequests', requestId);
+          await updateDoc(requestRef, { status: newStatus });
+          toast({ title: 'Status Updated', description: `Request has been ${newStatus.toLowerCase()}.` });
+      } catch (error: any) {
+          toast({ variant: 'destructive', title: 'Update Failed', description: error.message });
+      }
+  };
+
 
   const getStatusVariant = (status: LeaveRequest['status']) => {
     switch (status) {
@@ -333,7 +366,7 @@ export default function LeavePage() {
                 </div>
                 <DialogFooter className="mt-4">
                    <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-                  <Button type="submit" disabled={form.formState.isSubmitting}>
+                  <Button type="submit" disabled={form.formState.isSubmitting || authLoading}>
                     {form.formState.isSubmitting ? "Submitting..." : "Submit Request"}
                   </Button>
                 </DialogFooter>
@@ -391,8 +424,9 @@ export default function LeavePage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem>Approve</DropdownMenuItem>
-                        <DropdownMenuItem>Deny</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleStatusChange(request.id, 'Approved')}>Approve</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleStatusChange(request.id, 'Recommended')}>Recommend</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleStatusChange(request.id, 'Denied')}>Deny</DropdownMenuItem>
                         <DropdownMenuItem>View Details</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -406,3 +440,5 @@ export default function LeavePage() {
     </div>
   );
 }
+
+    

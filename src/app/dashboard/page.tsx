@@ -6,22 +6,13 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { format, formatDistanceToNow } from "date-fns";
+import { format, startOfMonth, endOfMonth, subMonths, isWithinInterval, differenceInDays, getMonth } from "date-fns";
 import { Calendar, CheckCircle, Clock, UserPlus } from "lucide-react";
-import { useEffect, useState } from "react";
-import { LeaveRequest } from "@/lib/types";
-import { collection, onSnapshot, query, where, limit } from "firebase/firestore";
+import { useEffect, useState, useMemo } from "react";
+import { LeaveRequest, User } from "@/lib/types";
+import { collection, onSnapshot, query, where, limit, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
-const chartData = [
-  { month: "Jan", days: 4 },
-  { month: "Feb", days: 3 },
-  { month: "Mar", days: 5 },
-  { month: "Apr", days: 2 },
-  { month: "May", days: 8 },
-  { month: "Jun", days: 6 },
-  { month: "Jul", days: 7 },
-];
 
 const chartConfig = {
   days: {
@@ -32,22 +23,102 @@ const chartConfig = {
 
 export default function DashboardPage() {
   const [recentRequests, setRecentRequests] = useState<LeaveRequest[]>([]);
+  const [stats, setStats] = useState({
+    pendingRequests: 0,
+    approvedThisMonth: 0,
+    teamOnLeaveToday: 0,
+    newEmployees: 0,
+  });
+  const [monthlyLeaveData, setMonthlyLeaveData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const q = query(collection(db, "leaveRequests"), limit(4)); // Example: get last 4
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const requests: LeaveRequest[] = [];
-      snapshot.forEach((doc) => {
-        requests.push({ id: doc.id, ...doc.data() } as LeaveRequest);
-      });
-      setRecentRequests(requests);
-      setLoading(false);
-    });
+    const fetchAllData = async () => {
+        setLoading(true);
 
-    return () => unsubscribe();
+        // Fetch all leave requests for stats and chart
+        const leaveRequestsQuery = query(collection(db, "leaveRequests"));
+        const leaveRequestsSnapshot = await getDocs(leaveRequestsQuery);
+        const allLeaveRequests: LeaveRequest[] = leaveRequestsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LeaveRequest));
+
+        // Fetch all users for stats
+        const usersQuery = query(collection(db, "users"));
+        const usersSnapshot = await getDocs(usersQuery);
+        const allUsers: User[] = usersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as User));
+
+        // --- Calculate Stats ---
+        const now = new Date();
+        const startOfThisMonth = startOfMonth(now);
+        const endOfThisMonth = endOfMonth(now);
+        const thirtyDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
+
+        const pendingRequests = allLeaveRequests.filter(req => req.status === 'Pending').length;
+        
+        const approvedThisMonth = allLeaveRequests.filter(req => {
+            const approvedDate = new Date(req.createdAt);
+            return req.status === 'Approved' && isWithinInterval(approvedDate, { start: startOfThisMonth, end: endOfThisMonth });
+        }).length;
+
+        const teamOnLeaveToday = allLeaveRequests.filter(req => {
+            const startDate = new Date(req.startDate);
+            const endDate = new Date(req.endDate);
+            return req.status === 'Approved' && isWithinInterval(now, { start: startDate, end: endDate });
+        }).length;
+
+        const newEmployees = allUsers.filter(user => {
+            const joinedDate = new Date(user.joinedDate);
+            return joinedDate >= thirtyDaysAgo;
+        }).length;
+
+        setStats({
+            pendingRequests,
+            approvedThisMonth,
+            teamOnLeaveToday,
+            newEmployees,
+        });
+
+        // --- Calculate Monthly Leave Chart Data ---
+        const months = Array.from({ length: 6 }, (_, i) => {
+          const d = subMonths(now, 5 - i);
+          return { month: format(d, 'MMM'), days: 0 };
+        });
+
+        allLeaveRequests.forEach(req => {
+            if (req.status === 'Approved') {
+                const startDate = new Date(req.startDate);
+                const monthIndex = getMonth(startDate);
+                const currentYear = now.getFullYear();
+
+                const monthData = months.find(m => getMonth(new Date(`${m.month} 1, ${currentYear}`)) === monthIndex);
+                if (monthData) {
+                    const days = differenceInDays(new Date(req.endDate), startDate) + 1;
+                    monthData.days += days;
+                }
+            }
+        });
+        setMonthlyLeaveData(months);
+
+
+        // --- Recent requests ---
+        const recentRequestsQuery = query(collection(db, "leaveRequests"), limit(4));
+        const unsubscribeRecent = onSnapshot(recentRequestsQuery, (snapshot) => {
+            const requests: LeaveRequest[] = [];
+            snapshot.forEach((doc) => {
+                requests.push({ id: doc.id, ...doc.data() } as LeaveRequest);
+            });
+            setRecentRequests(requests);
+        });
+
+        setLoading(false);
+
+        // Detach listener when component unmounts
+        return () => {
+            unsubscribeRecent();
+        };
+    };
+
+    fetchAllData();
   }, []);
-
 
   const getStatusVariant = (status: LeaveRequest['status']) => {
     switch (status) {
@@ -92,7 +163,7 @@ export default function DashboardPage() {
             <Clock className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">2</div>
+            {loading ? <div className="text-2xl font-bold">...</div> : <div className="text-2xl font-bold">{stats.pendingRequests}</div>}
             <p className="text-xs text-muted-foreground">Awaiting your approval</p>
           </CardContent>
         </Card>
@@ -102,8 +173,8 @@ export default function DashboardPage() {
             <CheckCircle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">+5</div>
-            <p className="text-xs text-muted-foreground">Compared to last month</p>
+            {loading ? <div className="text-2xl font-bold">...</div> : <div className="text-2xl font-bold">+{stats.approvedThisMonth}</div>}
+            <p className="text-xs text-muted-foreground">In {format(new Date(), 'MMMM')}</p>
           </CardContent>
         </Card>
         <Card>
@@ -112,7 +183,7 @@ export default function DashboardPage() {
             <Calendar className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">3</div>
+            {loading ? <div className="text-2xl font-bold">...</div> : <div className="text-2xl font-bold">{stats.teamOnLeaveToday}</div>}
             <p className="text-xs text-muted-foreground">Employees on leave today</p>
           </CardContent>
         </Card>
@@ -122,7 +193,7 @@ export default function DashboardPage() {
             <UserPlus className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">+2</div>
+            {loading ? <div className="text-2xl font-bold">...</div> : <div className="text-2xl font-bold">+{stats.newEmployees}</div>}
             <p className="text-xs text-muted-foreground">In the last 30 days</p>
           </CardContent>
         </Card>
@@ -135,27 +206,29 @@ export default function DashboardPage() {
             <CardDescription>Leave days taken by your team this year.</CardDescription>
           </CardHeader>
           <CardContent>
-            <ChartContainer config={chartConfig} className="h-[300px] w-full">
-              <BarChart accessibilityLayer data={chartData}>
-                <CartesianGrid vertical={false} />
-                <XAxis
-                  dataKey="month"
-                  tickLine={false}
-                  tickMargin={10}
-                  axisLine={false}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={10}
-                />
-                <ChartTooltip
-                  cursor={false}
-                  content={<ChartTooltipContent />}
-                />
-                <Bar dataKey="days" fill="var(--color-days)" radius={8} />
-              </BarChart>
-            </ChartContainer>
+             {loading ? <div className="h-[300px] w-full flex items-center justify-center">Loading Chart...</div> :
+                <ChartContainer config={chartConfig} className="h-[300px] w-full">
+                  <BarChart accessibilityLayer data={monthlyLeaveData}>
+                    <CartesianGrid vertical={false} />
+                    <XAxis
+                      dataKey="month"
+                      tickLine={false}
+                      tickMargin={10}
+                      axisLine={false}
+                    />
+                    <YAxis
+                      tickLine={false}
+                      axisLine={false}
+                      tickMargin={10}
+                    />
+                    <ChartTooltip
+                      cursor={false}
+                      content={<ChartTooltipContent />}
+                    />
+                    <Bar dataKey="days" fill="var(--color-days)" radius={8} />
+                  </BarChart>
+                </ChartContainer>
+              }
           </CardContent>
         </Card>
         <Card className="lg:col-span-3">
@@ -177,12 +250,16 @@ export default function DashboardPage() {
                   <TableRow>
                     <TableCell colSpan={3} className="text-center">Loading...</TableCell>
                   </TableRow>
+                ) : recentRequests.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={3} className="text-center">No recent requests found.</TableCell>
+                  </TableRow>
                 ) : recentRequests.map((request) => (
                   <TableRow key={request.id}>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        {/* Avatar logic would need a fetch if not denormalized */}
                         <Avatar className="h-8 w-8">
+                           <AvatarImage src={request.userAvatar} alt={request.userName}/>
                            <AvatarFallback>{(request.userName || 'U').charAt(0)}</AvatarFallback>
                         </Avatar>
                         <span className="font-medium">{request.userName || request.userId}</span>
@@ -207,3 +284,5 @@ export default function DashboardPage() {
     </div>
   )
 }
+
+    
