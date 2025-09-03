@@ -16,7 +16,6 @@ import type { User, UserRole } from "@/lib/types";
 import { useEffect, useState, useRef } from "react";
 import { collection, onSnapshot, doc, setDoc, addDoc, updateDoc } from "firebase/firestore";
 import { auth, db, storage } from "@/lib/firebase";
-import Image from "next/image";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -285,7 +284,7 @@ export default function UsersPage() {
                 <Label>Profile Image</Label>
                 <div className="flex items-center gap-4">
                     <div className="relative h-24 w-24 rounded-md border">
-                        <Image src={avatarPreview || "https://picsum.photos/200/200"} alt="Profile preview" layout="fill" objectFit="cover" className="rounded-md" data-ai-hint="profile picture" />
+                        <img src={avatarPreview || "https://picsum.photos/200/200"} alt="Profile preview" className="h-full w-full rounded-md object-cover" />
                     </div>
                     <div className="flex flex-col gap-2">
                         <Button variant="outline" size="sm" type="button" onClick={() => fileInputRef.current?.click()}>
@@ -344,7 +343,10 @@ export default function UsersPage() {
             <DialogFooter className="mt-4">
                 <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
                 <Button type="submit" disabled={form.formState.isSubmitting}>
-                {form.formState.isSubmitting ? (editingUser ? 'Saving...' : 'Creating...') : (editingUser ? 'Save Changes' : 'Create User')}
+                    {form.formState.isSubmitting
+                        ? (editingUser ? 'Saving changes...' : 'Creating user...')
+                        : (editingUser ? 'Save Changes' : 'Create User')
+                    }
                 </Button>
             </DialogFooter>
             </form>
