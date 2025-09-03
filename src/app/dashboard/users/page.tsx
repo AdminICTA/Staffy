@@ -140,7 +140,7 @@ export default function UsersPage() {
           form.setValue('avatar', user.avatar);
           form.setValue('division', user.division);
           form.setValue('inventory', user.inventory);
-          replace(user.workingHistory.map(item => ({...item, id: uuidv4() })));
+          replace(user.workingHistory ? user.workingHistory.map(item => ({...item, id: uuidv4() })) : []);
       } else {
           setEditingUser(null);
       }
