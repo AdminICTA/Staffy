@@ -1,3 +1,4 @@
+
 'use client'
 
 import * as React from 'react'
@@ -33,7 +34,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
+import { useAuthState } from 'react-firebase-hooks/auth'
+import { auth, db } from '@/lib/firebase'
+import { signOut } from 'firebase/auth'
+import { useToast } from '@/hooks/use-toast'
+import { doc, onSnapshot } from 'firebase/firestore'
+import type { User } from '@/lib/types'
 
 const menuItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -48,6 +55,53 @@ export default function DashboardLayout({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const router = useRouter()
+  const { toast } = useToast()
+  const [user, loading, error] = useAuthState(auth)
+  const [currentUser, setCurrentUser] = React.useState<User | null>(null)
+
+  React.useEffect(() => {
+    if (error) {
+      toast({ title: 'Authentication Error', description: error.message, variant: 'destructive' })
+    }
+    if (!loading && !user) {
+      router.push('/login');
+    }
+  }, [user, loading, error, router, toast]);
+
+  React.useEffect(() => {
+    if (user) {
+      const unsub = onSnapshot(doc(db, "users", user.uid), (doc) => {
+        if (doc.exists()) {
+          setCurrentUser({ id: doc.id, ...doc.data() } as User)
+        } else {
+          // Handle case where user document doesn't exist
+          setCurrentUser(null)
+        }
+      });
+      return () => unsub();
+    }
+  }, [user]);
+
+  const handleLogout = async () => {
+    try {
+      await signOut(auth)
+      router.push('/login')
+    } catch (error: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Logout Failed',
+        description: error.message,
+      })
+    }
+  }
+
+  const getInitials = (name: string) => {
+    return name
+      .split(' ')
+      .map((n) => n[0])
+      .join('');
+  };
 
   return (
     <SidebarProvider>
@@ -86,15 +140,15 @@ export default function DashboardLayout({
               >
                 <Avatar className="h-8 w-8">
                   <AvatarImage
-                    src="https://i.pravatar.cc/150?u=a042581f4e29026024d"
-                    alt="Jane Doe"
+                    src={currentUser?.avatar}
+                    alt={currentUser?.name}
                   />
-                  <AvatarFallback>JD</AvatarFallback>
+                  <AvatarFallback>{currentUser ? getInitials(currentUser.name) : '...'}</AvatarFallback>
                 </Avatar>
                 <div className="text-left group-data-[collapsible=icon]:hidden">
-                  <p className="font-medium">Jane Doe</p>
-                  <p className="text-xs text-muted-foreground">
-                    jane.doe@example.com
+                  <p className="font-medium truncate">{currentUser?.name ?? 'Loading...'}</p>
+                  <p className="text-xs text-muted-foreground truncate">
+                    {currentUser?.email ?? ''}
                   </p>
                 </div>
               </Button>
@@ -102,16 +156,16 @@ export default function DashboardLayout({
             <DropdownMenuContent side="right" align="start" className="w-56">
               <DropdownMenuLabel>My Account</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem>
-                <Settings className="mr-2 h-4 w-4" />
-                <span>Settings</span>
+              <DropdownMenuItem asChild>
+                 <Link href="/dashboard/profile">
+                    <Settings className="mr-2 h-4 w-4" />
+                    <span>Settings</span>
+                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link href="/login" prefetch={false}>
-                  <LogOut className="mr-2 h-4 w-4" />
-                  <span>Log out</span>
-                </Link>
+              <DropdownMenuItem onClick={handleLogout}>
+                <LogOut className="mr-2 h-4 w-4" />
+                <span>Log out</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

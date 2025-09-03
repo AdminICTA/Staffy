@@ -7,7 +7,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, PlusCircle } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -16,12 +15,43 @@ import { Calendar } from "@/components/ui/calendar";
 import { Textarea } from "@/components/ui/textarea";
 import { useEffect, useState } from "react";
 import type { LeaveRequest, User } from "@/lib/types";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { useForm, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from 'zod';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+import { CalendarIcon } from "lucide-react";
+import { Input } from "@/components/ui/input";
+
+
+const leaveRequestSchema = z.object({
+  leaveType: z.enum(['Annual', 'Sick', 'Unpaid', 'Maternity', 'Casual']),
+  dates: z.object({
+    from: z.date(),
+    to: z.date(),
+  }),
+  reason: z.string().min(1, "Reason is required."),
+  actingOfficerId: z.string().min(1, "Acting officer is required."),
+  recommenderId: z.string().min(1, "Recommender is required."),
+  approverId: z.string().min(1, "Approver is required."),
+});
+
 
 export default function LeavePage() {
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [users, setUsers] = useState<User[]>([]);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const form = useForm<z.infer<typeof leaveRequestSchema>>({
+    resolver: zodResolver(leaveRequestSchema),
+    defaultValues: {
+      reason: "",
+    },
+  });
 
   useEffect(() => {
     const unsubscribe = onSnapshot(collection(db, "leaveRequests"), (snapshot) => {
@@ -32,9 +62,27 @@ export default function LeavePage() {
       setLeaveRequests(requests);
       setLoading(false);
     });
+     const usersUnsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
+      const usersData: User[] = [];
+      snapshot.forEach((doc) => {
+        usersData.push({ id: doc.id, ...doc.data() } as User);
+      });
+      setUsers(usersData);
+    });
 
-    return () => unsubscribe();
+
+    return () => {
+      unsubscribe();
+      usersUnsubscribe();
+    }
   }, []);
+
+  const onSubmit = (data: z.infer<typeof leaveRequestSchema>) => {
+    console.log(data);
+    // TODO: Implement Firestore submission logic here
+    setIsModalOpen(false);
+    form.reset();
+  };
 
   const getStatusVariant = (status: LeaveRequest['status']) => {
     switch (status) {
@@ -63,6 +111,12 @@ export default function LeavePage() {
         return 'bg-gray-100 text-gray-800 border-gray-200';
     }
   }
+  
+  const leaveDays = form.watch('dates') ? (form.getValues('dates.to') && form.getValues('dates.from') ? Math.max(0, (form.getValues('dates.to').getTime() - form.getValues('dates.from').getTime()) / (1000 * 3600 * 24)) + 1 : 0) : 0;
+  
+  const divisionHeads = users.filter(u => u.role === 'Divisional Head');
+  const hods = users.filter(u => u.role === 'HOD');
+  const divisionCCs = users.filter(u => u.role === 'Division CC');
 
 
   return (
@@ -72,56 +126,185 @@ export default function LeavePage() {
           <h1 className="text-3xl font-bold font-headline">Leave Management</h1>
           <p className="text-muted-foreground">Review and manage all employee leave requests.</p>
         </div>
-        <Dialog>
+        <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
           <DialogTrigger asChild>
             <Button>
               <PlusCircle className="mr-2 h-4 w-4" />
               Request Leave
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[425px]">
+          <DialogContent className="sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle className="font-headline">New Leave Request</DialogTitle>
               <DialogDescription>
                 Fill out the form below to request time off.
               </DialogDescription>
             </DialogHeader>
-            <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="leave-type" className="text-right">
-                  Leave Type
-                </Label>
-                <Select>
-                  <SelectTrigger className="col-span-3">
-                    <SelectValue placeholder="Select a type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="annual">Annual</SelectItem>
-                    <SelectItem value="sick">Sick</SelectItem>
-                    <SelectItem value="unpaid">Unpaid</SelectItem>
-                    <SelectItem value="maternity">Maternity</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label className="text-right">Dates</Label>
-                <div className="col-span-3">
-                  <Calendar
-                    mode="range"
-                    numberOfMonths={1}
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="grid max-h-[70vh] gap-4 overflow-y-auto p-1">
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="leaveType"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Leave Type</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select a leave type" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="Annual">Annual</SelectItem>
+                            <SelectItem value="Sick">Sick</SelectItem>
+                            <SelectItem value="Unpaid">Unpaid</SelectItem>
+                            <SelectItem value="Maternity">Maternity</SelectItem>
+                            <SelectItem value="Casual">Casual</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                   <FormItem>
+                      <FormLabel>Number of Days</FormLabel>
+                      <Input value={leaveDays} disabled />
+                    </FormItem>
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name="dates"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-col">
+                      <FormLabel>Leave Dates</FormLabel>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <FormControl>
+                            <Button
+                              variant={"outline"}
+                              className={cn(
+                                "pl-3 text-left font-normal",
+                                !field.value?.from && "text-muted-foreground"
+                              )}
+                            >
+                              {field.value?.from ? (
+                                field.value.to ? (
+                                  <>
+                                    {format(field.value.from, "LLL dd, y")} -{" "}
+                                    {format(field.value.to, "LLL dd, y")}
+                                  </>
+                                ) : (
+                                  format(field.value.from, "LLL dd, y")
+                                )
+                              ) : (
+                                <span>Pick a date range</span>
+                              )}
+                              <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                            </Button>
+                          </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <Calendar
+                            initialFocus
+                            mode="range"
+                            defaultMonth={field.value?.from}
+                            selected={{ from: field.value?.from, to: field.value?.to }}
+                            onSelect={(range) => field.onChange(range)}
+                            numberOfMonths={2}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <FormField
+                  control={form.control}
+                  name="reason"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Reason</FormLabel>
+                      <FormControl>
+                        <Textarea placeholder="Please provide a reason for your leave..." {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                 <FormField
+                  control={form.control}
+                  name="actingOfficerId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Acting Officer</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select from your division" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {users.map(user => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="recommenderId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Recommend Officer</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select recommender" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                              {divisionCCs.map(user => <SelectItem key={user.id} value={user.id}>{user.name} (Div. CC)</SelectItem>)}
+                              {divisionHeads.map(user => <SelectItem key={user.id} value={user.id}>{user.name} (Div. Head)</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="approverId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Approve Officer</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select approver" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {divisionHeads.map(user => <SelectItem key={user.id} value={user.id}>{user.name} (Div. Head)</SelectItem>)}
+                            {hods.map(user => <SelectItem key={user.id} value={user.id}>{user.name} (HOD)</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
                   />
                 </div>
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="reason" className="text-right">
-                  Reason
-                </Label>
-                <Textarea id="reason" placeholder="Please provide a reason for your leave..." className="col-span-3" />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button type="submit">Submit Request</Button>
-            </DialogFooter>
+                <DialogFooter className="mt-4">
+                  <Button type="submit" disabled={form.formState.isSubmitting}>
+                    {form.formState.isSubmitting ? "Submitting..." : "Submit Request"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </Form>
           </DialogContent>
         </Dialog>
       </div>
@@ -153,7 +336,6 @@ export default function LeavePage() {
                 <TableRow key={request.id}>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                       {/* You might need to fetch user details based on request.userId */}
                       <div className="font-medium">{request.user.name}</div>
                     </div>
                   </TableCell>
