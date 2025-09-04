@@ -6,14 +6,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, Trash2, Upload, Edit } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Trash2, Upload, Edit, Printer, Filter } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { User, UserRole, Division } from "@/lib/types";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -22,7 +22,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import { createUserWithEmailAndPassword, updateProfile, signInWithCredential, EmailAuthProvider } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { v4 as uuidv4 } from 'uuid';
 import { useRouter } from "next/navigation";
 import { Textarea } from "@/components/ui/textarea";
@@ -75,6 +75,14 @@ const formSchema = z.object({
     path: ['divisionRemarks'],
 });
 
+const initialVisibleColumns = {
+  role: true,
+  division: true,
+  joinedDate: true,
+  mobile: false,
+  nic: false,
+  appointmentDate: false
+};
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -85,6 +93,16 @@ export default function UsersPage() {
   const { toast } = useToast();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filters, setFilters] = useState({
+    division: "all",
+    role: "all",
+    hasPcLaptop: false,
+  });
+  const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false);
+  const [visibleColumns, setVisibleColumns] = useState(initialVisibleColumns);
+
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -181,8 +199,6 @@ export default function UsersPage() {
       return;
     }
     try {
-      // NOTE: Deleting the auth user should be done via a backend function for security reasons.
-      // This is a simplified client-side deletion.
       await deleteDoc(doc(db, "users", userId));
       toast({
         title: "User Deleted",
@@ -233,19 +249,14 @@ export default function UsersPage() {
                 description: "The user's profile has been successfully updated.",
             });
         } else { // Create new user
-            // This is a workaround to prevent the admin from being signed out.
-            // It's not ideal, but necessary for a client-side-only admin panel.
-            // 1. Create user in Firebase Auth - this will sign in the new user
             const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password!);
             const newUser = userCredential.user;
 
-            // 2. Update Firebase Auth Profile for the new user
             await updateProfile(newUser, {
                 displayName: values.name,
                 photoURL: values.avatar || undefined,
             });
             
-            // 3. Create user document in Firestore
             const newUserRef = doc(db, 'users', newUser.uid);
             await setDoc(newUserRef, {
                 ...dataToSave,
@@ -253,20 +264,9 @@ export default function UsersPage() {
                 joinedDate: new Date().toISOString()
             });
             
-            // 4. IMPORTANT: Sign the admin back in
-            // This assumes the admin's password is known or they can be prompted.
-            // For a better UX, this would ideally be handled with a server-side function
-            // to avoid this re-authentication dance.
-            if (admin.email) {
-                // This is a simplification. In a real app, you'd need the admin's password
-                // or a refresh token to re-authenticate seamlessly.
-                // Since we can't get the password, we just have to rely on the existing session.
-                // The createUserWithEmailAndPassword might have invalidated it.
-                // The most robust solution is using Firebase Functions (backend).
-                // Let's reload the admin user state to be sure.
-                 await auth.updateCurrentUser(admin);
+            if (auth.currentUser?.uid !== admin.uid) {
+                await auth.updateCurrentUser(admin);
             }
-
 
             toast({
                 title: "User Created",
@@ -288,6 +288,23 @@ export default function UsersPage() {
     }
   };
 
+  const filteredUsers = useMemo(() => {
+    return users.filter(user => {
+      const searchMatch = searchTerm.length > 0 ? 
+        user.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+        user.email.toLowerCase().includes(searchTerm.toLowerCase()) : true;
+      
+      const divisionMatch = filters.division === 'all' || user.division === filters.division;
+      const roleMatch = filters.role === 'all' || user.role === filters.role;
+      const pcMatch = !filters.hasPcLaptop || user.inventory?.pcLaptop === true;
+
+      return searchMatch && divisionMatch && roleMatch && pcMatch;
+    });
+  }, [users, searchTerm, filters]);
+
+  const handlePrint = () => {
+    window.print();
+  };
 
   const avatarPreview = form.watch('avatar');
   const selectedDivision = form.watch('division');
@@ -295,20 +312,37 @@ export default function UsersPage() {
   const hasAvatar = !!form.watch('avatar');
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-8 print:gap-2">
+      <div className="flex items-center justify-between print:hidden">
         <div>
           <h1 className="text-3xl font-bold font-headline">User Management</h1>
           <p className="text-muted-foreground">Create, view, and manage all user accounts.</p>
         </div>
-        <Button onClick={() => handleOpenModal()}>
-            <PlusCircle className="mr-2 h-4 w-4" />
-            Add User
-        </Button>
+        <div className="flex items-center gap-2">
+            <Button onClick={() => setIsFilterDialogOpen(true)} variant="outline">
+                <Filter className="mr-2 h-4 w-4" />
+                Filter & Print
+            </Button>
+            <Button onClick={() => handleOpenModal()}>
+                <PlusCircle className="mr-2 h-4 w-4" />
+                Add User
+            </Button>
+        </div>
+      </div>
+      
+      <div className="flex items-center gap-4 print:hidden">
+        <Input 
+          placeholder="Search by name or email..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="max-w-sm"
+        />
       </div>
 
+
+      {/* Add User / Edit User Modal */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent className="sm:max-w-4xl">
+        <DialogContent className="sm:max-w-4xl print:hidden">
         <DialogHeader>
             <DialogTitle className="font-headline">{editingUser ? "Edit Staff Profile" : "New Staff Profile"}</DialogTitle>
             <DialogDescription>
@@ -452,9 +486,69 @@ export default function UsersPage() {
         </Form>
         </DialogContent>
       </Dialog>
+      
+      {/* Filter & Print Dialog */}
+      <Dialog open={isFilterDialogOpen} onOpenChange={setIsFilterDialogOpen}>
+          <DialogContent className="print:hidden">
+              <DialogHeader>
+                  <DialogTitle>Filter & Print Options</DialogTitle>
+                  <DialogDescription>
+                      Select filters to refine the user list and choose which columns to print.
+                  </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                  <div className="space-y-2">
+                      <Label>Filters</Label>
+                      <div className="grid grid-cols-2 gap-4">
+                          <Select value={filters.division} onValueChange={(value) => setFilters(f => ({...f, division: value}))}>
+                              <SelectTrigger><SelectValue placeholder="Filter by Division" /></SelectTrigger>
+                              <SelectContent>
+                                  <SelectItem value="all">All Divisions</SelectItem>
+                                  {divisions.map(d => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}
+                                   <SelectItem value="Unassigned">Unassigned</SelectItem>
+                              </SelectContent>
+                          </Select>
+                          <Select value={filters.role} onValueChange={(value) => setFilters(f => ({...f, role: value as UserRole | 'all'}))}>
+                              <SelectTrigger><SelectValue placeholder="Filter by Role" /></SelectTrigger>
+                              <SelectContent>
+                                  <SelectItem value="all">All Roles</SelectItem>
+                                  {roles.map(r => <SelectItem key={r} value={r}>{r}</SelectItem>)}
+                              </SelectContent>
+                          </Select>
+                      </div>
+                      <div className="flex items-center space-x-2 pt-2">
+                          <Checkbox id="hasPcLaptop" checked={filters.hasPcLaptop} onCheckedChange={(checked) => setFilters(f => ({...f, hasPcLaptop: !!checked}))} />
+                          <Label htmlFor="hasPcLaptop">Has PC/Laptop</Label>
+                      </div>
+                  </div>
+                   <div className="space-y-2">
+                      <Label>Columns to Display & Print</Label>
+                      <div className="grid grid-cols-3 gap-2">
+                          {Object.keys(visibleColumns).map((key) => (
+                              <div key={key} className="flex items-center space-x-2">
+                                  <Checkbox 
+                                      id={`col-${key}`}
+                                      checked={visibleColumns[key as keyof typeof visibleColumns]}
+                                      onCheckedChange={(checked) => setVisibleColumns(cols => ({ ...cols, [key]: !!checked }))}
+                                  />
+                                  <Label htmlFor={`col-${key}`} className="capitalize font-normal">
+                                      {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
+                                  </Label>
+                              </div>
+                          ))}
+                      </div>
+                  </div>
+              </div>
+              <DialogFooter>
+                  <Button variant="outline" onClick={() => setIsFilterDialogOpen(false)}>Close</Button>
+                  <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" />Print Results</Button>
+              </DialogFooter>
+          </DialogContent>
+      </Dialog>
 
-      <Card>
-        <CardHeader>
+
+      <Card className="print:shadow-none print:border-none">
+        <CardHeader className="print:hidden">
           <CardTitle>All Users</CardTitle>
           <CardDescription>A list of all users in the system.</CardDescription>
         </CardHeader>
@@ -463,10 +557,13 @@ export default function UsersPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>User</TableHead>
-                <TableHead>Role</TableHead>
-                 <TableHead>Division</TableHead>
-                <TableHead>Joined Date</TableHead>
-                <TableHead>
+                {visibleColumns.role && <TableHead>Role</TableHead>}
+                {visibleColumns.division && <TableHead>Division</TableHead>}
+                {visibleColumns.joinedDate && <TableHead>Joined Date</TableHead>}
+                {visibleColumns.mobile && <TableHead>Mobile</TableHead>}
+                {visibleColumns.nic && <TableHead>NIC</TableHead>}
+                {visibleColumns.appointmentDate && <TableHead>Appointment Date</TableHead>}
+                <TableHead className="print:hidden">
                   <span className="sr-only">Actions</span>
                 </TableHead>
               </TableRow>
@@ -474,13 +571,13 @@ export default function UsersPage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center">Loading...</TableCell>
+                  <TableCell colSpan={Object.values(visibleColumns).filter(Boolean).length + 2} className="text-center">Loading...</TableCell>
                 </TableRow>
-              ) : users.map((user) => (
+              ) : filteredUsers.map((user) => (
                 <TableRow key={user.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
-                      <Avatar>
+                      <Avatar className="print:hidden">
                         <AvatarImage src={user.avatar || undefined} alt={user.name} />
                         <AvatarFallback>{user.name.substring(0, 2).toUpperCase()}</AvatarFallback>
                       </Avatar>
@@ -490,15 +587,18 @@ export default function UsersPage() {
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell>
+                  {visibleColumns.role && <TableCell>
                     <Badge variant={
                       user.role === 'Admin' ? 'destructive' :
                       user.role === 'HOD' || user.role === 'Divisional Head' ? 'default' : 'secondary'
                     } className="capitalize">{user.role}</Badge>
-                  </TableCell>
-                   <TableCell>{user.division === 'Other' ? user.divisionRemarks : user.division || 'Unassigned'}</TableCell>
-                  <TableCell>{new Date(user.joinedDate).toLocaleDateString()}</TableCell>
-                  <TableCell>
+                  </TableCell>}
+                   {visibleColumns.division && <TableCell>{user.division === 'Other' ? user.divisionRemarks : user.division || 'Unassigned'}</TableCell>}
+                  {visibleColumns.joinedDate && <TableCell>{user.joinedDate ? new Date(user.joinedDate).toLocaleDateString() : 'N/A'}</TableCell>}
+                  {visibleColumns.mobile && <TableCell>{user.mobile || 'N/A'}</TableCell>}
+                  {visibleColumns.nic && <TableCell>{user.nic || 'N/A'}</TableCell>}
+                  {visibleColumns.appointmentDate && <TableCell>{user.appointmentDate ? new Date(user.appointmentDate).toLocaleDateString() : 'N/A'}</TableCell>}
+                  <TableCell className="print:hidden">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button aria-haspopup="true" size="icon" variant="ghost">

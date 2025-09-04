@@ -106,3 +106,26 @@ body {
     @apply bg-background text-foreground;
   }
 }
+
+@media print {
+  .print\:hidden {
+    display: none;
+  }
+  .print\:shadow-none {
+    box-shadow: none;
+  }
+  .print\:border-none {
+      border: none;
+  }
+  .print\:gap-2 {
+      gap: 0.5rem;
+  }
+  body {
+      background-color: #fff;
+      color: #000;
+  }
+  @page {
+    size: A4;
+    margin: 1cm;
+  }
+}
