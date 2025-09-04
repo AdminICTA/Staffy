@@ -9,15 +9,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { MoreHorizontal, PlusCircle } from "lucide-react";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Textarea } from "@/components/ui/textarea";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import type { LeaveRequest, User } from "@/lib/types";
 import { collection, onSnapshot, query, where, addDoc, doc, getDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
-import { useForm, Controller } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -26,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { CalendarIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { useAuthState } from "react-firebase-hooks/auth";
+import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth'
 
 
 const leaveRequestSchema = z.object({
@@ -48,7 +47,9 @@ export default function LeavePage() {
   const [users, setUsers] = useState<User[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const { toast } = useToast();
-  const [user, authLoading] = useAuthState(auth);
+  const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
   const form = useForm<z.infer<typeof leaveRequestSchema>>({
     resolver: zodResolver(leaveRequestSchema),
@@ -56,49 +57,73 @@ export default function LeavePage() {
       reason: "",
     },
   });
-
+  
   useEffect(() => {
-    // Listen for all leave requests
-    const unsubscribe = onSnapshot(collection(db, "leaveRequests"), (snapshot) => {
-      const requests: LeaveRequest[] = [];
-      snapshot.forEach((doc) => {
-        requests.push({ id: doc.id, ...doc.data() } as LeaveRequest);
-      });
-      setLeaveRequests(requests);
-      setLoading(false);
+    const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+      setUser(firebaseUser);
+      if (firebaseUser) {
+        const userDocRef = doc(db, "users", firebaseUser.uid);
+        const userDoc = await getDoc(userDocRef);
+        if (userDoc.exists()) {
+          setCurrentUser({ id: userDoc.id, ...userDoc.data() } as User);
+        }
+      } else {
+        setCurrentUser(null);
+      }
+      setAuthLoading(false);
     });
-    
-    // Fetch all users for dropdowns
+
      const usersUnsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
-      const usersData: User[] = [];
-      snapshot.forEach((doc) => {
-        usersData.push({ id: doc.id, ...doc.data() } as User);
-      });
+      const usersData: User[] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as User));
       setUsers(usersData);
     });
 
-
     return () => {
-      unsubscribe();
+      unsubscribeAuth();
       usersUnsubscribe();
     }
   }, []);
 
+  useEffect(() => {
+    if (!currentUser) return;
+    
+    setLoading(true);
+
+    let q = query(collection(db, "leaveRequests"));
+
+    // Filter requests based on user role
+    if (currentUser.role === 'Staff') {
+        q = query(q, where("userId", "==", currentUser.id));
+    } else if (currentUser.role === 'Division CC') {
+        q = query(q, where("recommenderId", "==", currentUser.id));
+    } else if (currentUser.role === 'Divisional Head') {
+        q = query(q, where("recommenderId", "==", currentUser.id));
+    } else if (currentUser.role === 'HOD') {
+        q = query(q, where("approverId", "==", currentUser.id));
+    }
+    // Admin sees all
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const requests: LeaveRequest[] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LeaveRequest));
+      setLeaveRequests(requests);
+      setLoading(false);
+    }, (error) => {
+      console.error("Error fetching leave requests:", error);
+      toast({ variant: 'destructive', title: 'Error', description: "Could not fetch leave requests."});
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [currentUser, toast]);
+
+
   const onSubmit = async (data: z.infer<typeof leaveRequestSchema>) => {
-    if (!user) {
+    if (!user || !currentUser) {
       toast({ variant: "destructive", title: "Not Authenticated", description: "You must be logged in to submit a request." });
       return;
     }
     
     try {
-      const userDocRef = doc(db, "users", user.uid);
-      const userDoc = await getDoc(userDocRef);
-
-      if (!userDoc.exists()) {
-        throw new Error("Current user not found in database.");
-      }
-      const currentUserData = userDoc.data() as User;
-
       const newLeaveRequest = {
         userId: user.uid,
         leaveType: data.leaveType,
@@ -110,10 +135,10 @@ export default function LeavePage() {
         approverId: data.approverId,
         status: 'Pending' as const,
         createdAt: new Date().toISOString(),
-        userName: currentUserData.name,
-        userDesignation: currentUserData.designation,
-        userDivision: currentUserData.division,
-        userAvatar: currentUserData.avatar,
+        userName: currentUser.name,
+        userDesignation: currentUser.designation,
+        userDivision: currentUser.division,
+        userAvatar: currentUser.avatar,
       };
 
       await addDoc(collection(db, "leaveRequests"), newLeaveRequest);
@@ -149,26 +174,12 @@ export default function LeavePage() {
       }
   };
 
-
-  const getStatusVariant = (status: LeaveRequest['status']) => {
-    switch (status) {
-      case 'Approved':
-      case 'Recommended':
-        return 'default';
-      case 'Pending':
-        return 'secondary';
-      case 'Denied':
-        return 'destructive';
-      default:
-        return 'secondary';
-    }
-  };
-
   const getStatusClass = (status: LeaveRequest['status']) => {
      switch (status) {
       case 'Approved':
-      case 'Recommended':
         return 'bg-green-100 text-green-800 border-green-200';
+       case 'Recommended':
+        return 'bg-blue-100 text-blue-800 border-blue-200';
       case 'Pending':
         return 'bg-yellow-100 text-yellow-800 border-yellow-200';
       case 'Denied':
@@ -183,6 +194,10 @@ export default function LeavePage() {
   const divisionHeads = users.filter(u => u.role === 'Divisional Head');
   const hods = users.filter(u => u.role === 'HOD');
   const divisionCCs = users.filter(u => u.role === 'Division CC');
+  const actingOfficers = useMemo(() => {
+    if (!currentUser) return [];
+    return users.filter(u => u.division === currentUser.division && u.id !== currentUser.id);
+  }, [currentUser, users]);
 
 
   return (
@@ -313,7 +328,7 @@ export default function LeavePage() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {users.map(user => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
+                          {actingOfficers.map(user => <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>)}
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -378,8 +393,8 @@ export default function LeavePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>All Requests</CardTitle>
-          <CardDescription>A list of all leave requests from your team.</CardDescription>
+          <CardTitle>Leave Requests</CardTitle>
+          <CardDescription>A list of all leave requests requiring your attention.</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
@@ -399,6 +414,10 @@ export default function LeavePage() {
                  <TableRow>
                   <TableCell colSpan={5} className="text-center">Loading...</TableCell>
                 </TableRow>
+              ) : leaveRequests.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center">No leave requests found.</TableCell>
+                </TableRow>
               ) : leaveRequests.map((request) => (
                 <TableRow key={request.id}>
                   <TableCell>
@@ -411,7 +430,7 @@ export default function LeavePage() {
                     {format(new Date(request.startDate), "MMM d, yyyy")} - {format(new Date(request.endDate), "MMM d, yyyy")}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={getStatusVariant(request.status)} className={`capitalize ${getStatusClass(request.status)}`}>
+                    <Badge variant={'outline'} className={`capitalize ${getStatusClass(request.status)}`}>
                       {request.status}
                     </Badge>
                   </TableCell>
@@ -440,5 +459,3 @@ export default function LeavePage() {
     </div>
   );
 }
-
-    

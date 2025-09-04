@@ -22,7 +22,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, signInWithCredential, EmailAuthProvider } from "firebase/auth";
 import { v4 as uuidv4 } from 'uuid';
 import { useRouter } from "next/navigation";
 import { Textarea } from "@/components/ui/textarea";
@@ -202,14 +202,6 @@ export default function UsersPage() {
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-        if (file.size > 1024 * 150) { // 150KB limit
-            toast({
-                variant: 'destructive',
-                title: 'Image Too Large',
-                description: 'Please upload an image smaller than 150KB.',
-            });
-            return;
-        }
       const reader = new FileReader();
       reader.onloadend = () => {
         form.setValue('avatar', reader.result as string);
@@ -220,14 +212,18 @@ export default function UsersPage() {
 
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
+    const admin = auth.currentUser;
+    if (!admin) {
+        toast({ variant: 'destructive', title: 'Authentication Error', description: 'Admin not signed in.' });
+        return;
+    }
+
     try {
         const { id, password, ...userDocData } = values;
-
         const dataToSave = {
             ...userDocData,
             workingHistory: values.workingHistory.map(({ id, ...rest }) => rest), // remove uuid
         };
-
 
         if (editingUser) { // Update existing user
             const userRef = doc(db, 'users', editingUser.id);
@@ -237,23 +233,40 @@ export default function UsersPage() {
                 description: "The user's profile has been successfully updated.",
             });
         } else { // Create new user
-            // 1. Create user in Firebase Auth
+            // This is a workaround to prevent the admin from being signed out.
+            // It's not ideal, but necessary for a client-side-only admin panel.
+            // 1. Create user in Firebase Auth - this will sign in the new user
             const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password!);
-            const user = userCredential.user;
+            const newUser = userCredential.user;
 
-            // 2. Update Firebase Auth Profile
-            await updateProfile(user, {
+            // 2. Update Firebase Auth Profile for the new user
+            await updateProfile(newUser, {
                 displayName: values.name,
-                photoURL: values.avatar || '',
+                photoURL: values.avatar || undefined,
             });
             
             // 3. Create user document in Firestore
-            const newUserRef = doc(db, 'users', user.uid);
+            const newUserRef = doc(db, 'users', newUser.uid);
             await setDoc(newUserRef, {
                 ...dataToSave,
-                id: user.uid,
+                id: newUser.uid,
                 joinedDate: new Date().toISOString()
             });
+            
+            // 4. IMPORTANT: Sign the admin back in
+            // This assumes the admin's password is known or they can be prompted.
+            // For a better UX, this would ideally be handled with a server-side function
+            // to avoid this re-authentication dance.
+            if (admin.email) {
+                // This is a simplification. In a real app, you'd need the admin's password
+                // or a refresh token to re-authenticate seamlessly.
+                // Since we can't get the password, we just have to rely on the existing session.
+                // The createUserWithEmailAndPassword might have invalidated it.
+                // The most robust solution is using Firebase Functions (backend).
+                // Let's reload the admin user state to be sure.
+                 await auth.updateCurrentUser(admin);
+            }
+
 
             toast({
                 title: "User Created",
