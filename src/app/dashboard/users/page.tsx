@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, Trash2, Upload, Edit, Printer, Filter } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Trash2, Upload, Edit, Printer, Filter, X } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { User, UserRole, Division } from "@/lib/types";
 import { useEffect, useState, useRef, useMemo } from "react";
-import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
+import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, getDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useForm, useFieldArray } from "react-hook-form";
@@ -26,6 +26,7 @@ import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { v4 as uuidv4 } from 'uuid';
 import { useRouter } from "next/navigation";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuthState } from 'react-firebase-hooks/auth';
 
 const roles: UserRole[] = ['Staff', 'Division CC', 'Divisional Head', 'HOD', 'Admin'];
 
@@ -58,9 +59,7 @@ const formSchema = z.object({
     place: z.string().min(1, "Place is required."),
   })),
 }).refine(data => {
-  // If id is present, we are editing, so password is not required
   if (data.id) return true;
-  // If id is not present, we are creating, so password is required
   return !!data.password && data.password.length >= 6;
 }, {
   message: "Password is required for new users.",
@@ -84,6 +83,15 @@ const initialVisibleColumns = {
   appointmentDate: false
 };
 
+const initialFilters = {
+    division: "all",
+    role: "all",
+    hasPcLaptop: false,
+    hasLgnAccount: false,
+    hasRouter: false,
+    hasUps: false,
+};
+
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [divisions, setDivisions] = useState<Division[]>([]);
@@ -94,12 +102,11 @@ export default function UsersPage() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   
+  const [adminUser, adminLoading] = useAuthState(auth);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+
   const [searchTerm, setSearchTerm] = useState("");
-  const [filters, setFilters] = useState({
-    division: "all",
-    role: "all",
-    hasPcLaptop: false,
-  });
+  const [filters, setFilters] = useState(initialFilters);
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState(initialVisibleColumns);
 
@@ -142,29 +149,46 @@ export default function UsersPage() {
   
   const [newHistoryEntry, setNewHistoryEntry] = useState({ name: '', place: '' });
 
+    useEffect(() => {
+        if (adminUser && !currentUser) {
+            const userDocRef = doc(db, 'users', adminUser.uid);
+            const unsub = onSnapshot(userDocRef, (doc) => {
+                if (doc.exists()) {
+                    setCurrentUser({ id: doc.id, ...doc.data() } as User);
+                } else {
+                    setCurrentUser(null)
+                }
+            });
+            return () => unsub();
+        }
+    }, [adminUser, currentUser]);
+
   useEffect(() => {
+    if (!currentUser) return;
+
+    setLoading(true);
+
     const unsubscribeUsers = onSnapshot(collection(db, "users"), (snapshot) => {
-      const usersData: User[] = [];
-      snapshot.forEach((doc) => {
-        usersData.push({ id: doc.id, ...doc.data() } as User);
-      });
+      let usersData: User[] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as User));
+      
+      // If user is a Divisional Head or CC, filter users by their division
+      if (currentUser.role === 'Divisional Head' || currentUser.role === 'Division CC') {
+         usersData = usersData.filter(user => user.division === currentUser.division);
+      }
+
       setUsers(usersData);
       setLoading(false);
     });
 
     const unsubscribeDivisions = onSnapshot(collection(db, "divisions"), (snapshot) => {
-        const divisionsData: Division[] = [];
-        snapshot.forEach((doc) => {
-            divisionsData.push({ id: doc.id, ...doc.data() } as Division);
-        });
-        setDivisions(divisionsData);
+        setDivisions(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Division)));
     });
 
     return () => {
         unsubscribeUsers();
         unsubscribeDivisions();
     };
-  }, []);
+  }, [currentUser]);
   
   const handleOpenModal = (user: User | null = null) => {
       resetForm();
@@ -228,8 +252,7 @@ export default function UsersPage() {
 
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
-    const admin = auth.currentUser;
-    if (!admin) {
+    if (!adminUser) {
         toast({ variant: 'destructive', title: 'Authentication Error', description: 'Admin not signed in.' });
         return;
     }
@@ -264,8 +287,8 @@ export default function UsersPage() {
                 joinedDate: new Date().toISOString()
             });
             
-            if (auth.currentUser?.uid !== admin.uid) {
-                await auth.updateCurrentUser(admin);
+            if (auth.currentUser?.uid !== adminUser.uid) {
+                await auth.updateCurrentUser(adminUser);
             }
 
             toast({
@@ -297,22 +320,56 @@ export default function UsersPage() {
       const divisionMatch = filters.division === 'all' || user.division === filters.division;
       const roleMatch = filters.role === 'all' || user.role === filters.role;
       const pcMatch = !filters.hasPcLaptop || user.inventory?.pcLaptop === true;
+      const lgnMatch = !filters.hasLgnAccount || user.inventory?.lgnAccount === true;
+      const routerMatch = !filters.hasRouter || user.inventory?.router === true;
+      const upsMatch = !filters.hasUps || user.inventory?.ups === true;
 
-      return searchMatch && divisionMatch && roleMatch && pcMatch;
+      return searchMatch && divisionMatch && roleMatch && pcMatch && lgnMatch && routerMatch && upsMatch;
     });
   }, [users, searchTerm, filters]);
+  
+  const clearFilters = () => {
+    setSearchTerm("");
+    setFilters(initialFilters);
+  }
 
   const handlePrint = () => {
-    window.print();
+    const printContainer = document.getElementById('print-container');
+    if (printContainer) {
+      const originalContents = document.body.innerHTML;
+      const printContents = printContainer.innerHTML;
+      
+      const newWindow = window.open('', '', 'height=500, width=800');
+      if(newWindow) {
+        newWindow.document.write('<html><head><title>Print User Details</title>');
+        // You might need to link your stylesheet here for printing
+        newWindow.document.write('<link rel="stylesheet" href="/globals.css" type="text/css" media="print" />');
+        newWindow.document.write('</head><body >');
+        newWindow.document.write(printContents);
+        newWindow.document.write('</body></html>');
+        newWindow.document.close();
+        newWindow.focus();
+        setTimeout(() => {
+            newWindow.print();
+            newWindow.close();
+        }, 250)
+      }
+    }
   };
+  
+  const handleActualPrint = () => window.print();
 
   const avatarPreview = form.watch('avatar');
   const selectedDivision = form.watch('division');
   const isSubmitting = form.formState.isSubmitting;
   const hasAvatar = !!form.watch('avatar');
+  
+  if (adminLoading || !currentUser) {
+    return <div className="flex h-screen items-center justify-center">Loading...</div>
+  }
 
   return (
-    <div className="flex flex-col gap-8 print:gap-2">
+    <div className="flex flex-col gap-8 print:gap-2 noprint">
       <div className="flex items-center justify-between print:hidden">
         <div>
           <h1 className="text-3xl font-bold font-headline">User Management</h1>
@@ -337,6 +394,10 @@ export default function UsersPage() {
           onChange={(e) => setSearchTerm(e.target.value)}
           className="max-w-sm"
         />
+        <Button variant="ghost" onClick={clearFilters} className="text-muted-foreground">
+          <X className="mr-2 h-4 w-4"/>
+          Clear
+        </Button>
       </div>
 
 
@@ -516,9 +577,23 @@ export default function UsersPage() {
                               </SelectContent>
                           </Select>
                       </div>
-                      <div className="flex items-center space-x-2 pt-2">
-                          <Checkbox id="hasPcLaptop" checked={filters.hasPcLaptop} onCheckedChange={(checked) => setFilters(f => ({...f, hasPcLaptop: !!checked}))} />
-                          <Label htmlFor="hasPcLaptop">Has PC/Laptop</Label>
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-4">
+                          <div className="flex items-center space-x-2">
+                              <Checkbox id="hasPcLaptop" checked={filters.hasPcLaptop} onCheckedChange={(checked) => setFilters(f => ({...f, hasPcLaptop: !!checked}))} />
+                              <Label htmlFor="hasPcLaptop" className="font-normal">Has PC/Laptop</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                              <Checkbox id="hasLgnAccount" checked={filters.hasLgnAccount} onCheckedChange={(checked) => setFilters(f => ({...f, hasLgnAccount: !!checked}))} />
+                              <Label htmlFor="hasLgnAccount" className="font-normal">Has LGN Account</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                              <Checkbox id="hasRouter" checked={filters.hasRouter} onCheckedChange={(checked) => setFilters(f => ({...f, hasRouter: !!checked}))} />
+                              <Label htmlFor="hasRouter" className="font-normal">Has Router</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                              <Checkbox id="hasUps" checked={filters.hasUps} onCheckedChange={(checked) => setFilters(f => ({...f, hasUps: !!checked}))} />
+                              <Label htmlFor="hasUps" className="font-normal">Has UPS</Label>
+                          </div>
                       </div>
                   </div>
                    <div className="space-y-2">
@@ -540,95 +615,97 @@ export default function UsersPage() {
                   </div>
               </div>
               <DialogFooter>
+                  <Button variant="ghost" onClick={clearFilters}>Clear All Filters</Button>
                   <Button variant="outline" onClick={() => setIsFilterDialogOpen(false)}>Close</Button>
-                  <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" />Print Results</Button>
+                  <Button onClick={handleActualPrint}><Printer className="mr-2 h-4 w-4" />Print Results</Button>
               </DialogFooter>
           </DialogContent>
       </Dialog>
-
-
-      <Card className="print:shadow-none print:border-none">
-        <CardHeader className="print:hidden">
-          <CardTitle>All Users</CardTitle>
-          <CardDescription>A list of all users in the system.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>User</TableHead>
-                {visibleColumns.role && <TableHead>Role</TableHead>}
-                {visibleColumns.division && <TableHead>Division</TableHead>}
-                {visibleColumns.joinedDate && <TableHead>Joined Date</TableHead>}
-                {visibleColumns.mobile && <TableHead>Mobile</TableHead>}
-                {visibleColumns.nic && <TableHead>NIC</TableHead>}
-                {visibleColumns.appointmentDate && <TableHead>Appointment Date</TableHead>}
-                <TableHead className="print:hidden">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
+      
+      <div id="print-container">
+        <Card className="print:shadow-none print:border-none">
+          <CardHeader className="print:hidden">
+            <CardTitle>All Users</CardTitle>
+            <CardDescription>A list of all users in the system.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={Object.values(visibleColumns).filter(Boolean).length + 2} className="text-center">Loading...</TableCell>
+                  <TableHead>User</TableHead>
+                  {visibleColumns.role && <TableHead>Role</TableHead>}
+                  {visibleColumns.division && <TableHead>Division</TableHead>}
+                  {visibleColumns.joinedDate && <TableHead>Joined Date</TableHead>}
+                  {visibleColumns.mobile && <TableHead>Mobile</TableHead>}
+                  {visibleColumns.nic && <TableHead>NIC</TableHead>}
+                  {visibleColumns.appointmentDate && <TableHead>Appointment Date</TableHead>}
+                  <TableHead className="print:hidden">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
-              ) : filteredUsers.map((user) => (
-                <TableRow key={user.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <Avatar className="print:hidden">
-                        <AvatarImage src={user.avatar || undefined} alt={user.name} />
-                        <AvatarFallback>{user.name.substring(0, 2).toUpperCase()}</AvatarFallback>
-                      </Avatar>
-                      <div>
-                        <div className="font-medium">{user.name}</div>
-                        <div className="text-sm text-muted-foreground">{user.email}</div>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={Object.values(visibleColumns).filter(Boolean).length + 2} className="text-center">Loading...</TableCell>
+                  </TableRow>
+                ) : filteredUsers.map((user) => (
+                  <TableRow key={user.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <Avatar className="print:hidden">
+                          <AvatarImage src={user.avatar || undefined} alt={user.name} />
+                          <AvatarFallback>{user.name.substring(0, 2).toUpperCase()}</AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <div className="font-medium">{user.name}</div>
+                          <div className="text-sm text-muted-foreground">{user.email}</div>
+                        </div>
                       </div>
-                    </div>
-                  </TableCell>
-                  {visibleColumns.role && <TableCell>
-                    <Badge variant={
-                      user.role === 'Admin' ? 'destructive' :
-                      user.role === 'HOD' || user.role === 'Divisional Head' ? 'default' : 'secondary'
-                    } className="capitalize">{user.role}</Badge>
-                  </TableCell>}
-                   {visibleColumns.division && <TableCell>{user.division === 'Other' ? user.divisionRemarks : user.division || 'Unassigned'}</TableCell>}
-                  {visibleColumns.joinedDate && <TableCell>{user.joinedDate ? new Date(user.joinedDate).toLocaleDateString() : 'N/A'}</TableCell>}
-                  {visibleColumns.mobile && <TableCell>{user.mobile || 'N/A'}</TableCell>}
-                  {visibleColumns.nic && <TableCell>{user.nic || 'N/A'}</TableCell>}
-                  {visibleColumns.appointmentDate && <TableCell>{user.appointmentDate ? new Date(user.appointmentDate).toLocaleDateString() : 'N/A'}</TableCell>}
-                  <TableCell className="print:hidden">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button aria-haspopup="true" size="icon" variant="ghost">
-                          <MoreHorizontal className="h-4 w-4" />
-                          <span className="sr-only">Toggle menu</span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => handleOpenModal(user)}>
-                            <Edit className="mr-2 h-4 w-4" />
-                            Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => router.push(`/dashboard/users/${user.id}`)}>
-                            View Details
-                        </DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteUser(user.id)}>
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                    </TableCell>
+                    {visibleColumns.role && <TableCell>
+                      <Badge variant={
+                        user.role === 'Admin' ? 'destructive' :
+                        user.role === 'HOD' || user.role === 'Divisional Head' ? 'default' : 'secondary'
+                      } className="capitalize">{user.role}</Badge>
+                    </TableCell>}
+                    {visibleColumns.division && <TableCell>{user.division === 'Other' ? user.divisionRemarks : user.division || 'Unassigned'}</TableCell>}
+                    {visibleColumns.joinedDate && <TableCell>{user.joinedDate ? new Date(user.joinedDate).toLocaleDateString() : 'N/A'}</TableCell>}
+                    {visibleColumns.mobile && <TableCell>{user.mobile || 'N/A'}</TableCell>}
+                    {visibleColumns.nic && <TableCell>{user.nic || 'N/A'}</TableCell>}
+                    {visibleColumns.appointmentDate && <TableCell>{user.appointmentDate ? new Date(user.appointmentDate).toLocaleDateString() : 'N/A'}</TableCell>}
+                    <TableCell className="print:hidden">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button aria-haspopup="true" size="icon" variant="ghost">
+                            <MoreHorizontal className="h-4 w-4" />
+                            <span className="sr-only">Toggle menu</span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={() => handleOpenModal(user)}>
+                              <Edit className="mr-2 h-4 w-4" />
+                              Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => router.push(`/dashboard/users/${user.id}`)}>
+                              View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteUser(user.id)}>
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
