@@ -16,11 +16,13 @@ import { doc, getDoc, updateDoc, collection, onSnapshot } from "firebase/firesto
 import { useAuthState } from "react-firebase-hooks/auth";
 import type { User, Division } from "@/lib/types";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Upload, Trash2 } from "lucide-react";
+import { Upload, Trash2, KeyRound } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { v4 as uuidv4 } from 'uuid';
 import { Label } from "@/components/ui/label";
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "firebase/auth";
+import { Separator } from "@/components/ui/separator";
 
 const profileFormSchema = z.object({
     name: z.string().min(1, "Name is required."),
@@ -56,6 +58,15 @@ const profileFormSchema = z.object({
     path: ['divisionRemarks'],
 });
 
+const passwordFormSchema = z.object({
+    currentPassword: z.string().min(1, { message: "Current password is required." }),
+    newPassword: z.string().min(6, { message: "New password must be at least 6 characters." }),
+    confirmPassword: z.string(),
+}).refine((data) => data.newPassword === data.confirmPassword, {
+    message: "New passwords don't match.",
+    path: ["confirmPassword"],
+});
+
 
 export default function ProfilePage() {
     const { toast } = useToast();
@@ -63,7 +74,7 @@ export default function ProfilePage() {
     const [divisions, setDivisions] = useState<Division[]>([]);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const form = useForm<z.infer<typeof profileFormSchema>>({
+    const profileForm = useForm<z.infer<typeof profileFormSchema>>({
       resolver: zodResolver(profileFormSchema),
       defaultValues: {
         name: '',
@@ -88,8 +99,17 @@ export default function ProfilePage() {
       }
     });
 
+    const passwordForm = useForm<z.infer<typeof passwordFormSchema>>({
+        resolver: zodResolver(passwordFormSchema),
+        defaultValues: {
+            currentPassword: "",
+            newPassword: "",
+            confirmPassword: "",
+        }
+    });
+
     const { fields, append, remove } = useFieldArray({
-        control: form.control,
+        control: profileForm.control,
         name: "workingHistory",
     });
     const [newHistoryEntry, setNewHistoryEntry] = useState({ name: '', place: '' });
@@ -112,7 +132,7 @@ export default function ProfilePage() {
                 const userDoc = await getDoc(userDocRef);
                 if (userDoc.exists()) {
                     const userData = userDoc.data() as User;
-                    form.reset({
+                    profileForm.reset({
                         name: userData.name || '',
                         nic: userData.nic || '',
                         designation: userData.designation || '',
@@ -131,20 +151,20 @@ export default function ProfilePage() {
             }
         };
         fetchUserData();
-    }, [user, form]);
+    }, [user, profileForm]);
 
     const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) {
             const reader = new FileReader();
             reader.onloadend = () => {
-                form.setValue('avatar', reader.result as string);
+                profileForm.setValue('avatar', reader.result as string);
             };
             reader.readAsDataURL(file);
         }
     };
 
-    const onSubmit = async (values: z.infer<typeof profileFormSchema>) => {
+    const onProfileSubmit = async (values: z.infer<typeof profileFormSchema>) => {
         if (!user) {
             toast({ variant: 'destructive', title: 'Not authenticated' });
             return;
@@ -161,9 +181,29 @@ export default function ProfilePage() {
             toast({ variant: 'destructive', title: 'Update Failed', description: error.message });
         }
     };
+
+    const onPasswordSubmit = async (values: z.infer<typeof passwordFormSchema>) => {
+        if (!user || !user.email) {
+            toast({ variant: 'destructive', title: 'Not authenticated' });
+            return;
+        }
+
+        try {
+            const credential = EmailAuthProvider.credential(user.email, values.currentPassword);
+            await reauthenticateWithCredential(user, credential);
+            await updatePassword(user, values.newPassword);
+            
+            toast({ title: 'Password Updated', description: 'Your password has been changed successfully.' });
+            passwordForm.reset();
+
+        } catch (error: any) {
+            console.error(error);
+            toast({ variant: 'destructive', title: 'Password Change Failed', description: "Please check your current password and try again." });
+        }
+    }
     
-    const avatarPreview = form.watch('avatar');
-    const selectedDivision = form.watch('division');
+    const avatarPreview = profileForm.watch('avatar');
+    const selectedDivision = profileForm.watch('division');
 
 
     if (loadingAuth) {
@@ -185,15 +225,15 @@ export default function ProfilePage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <Form {...form}>
-                        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+                    <Form {...profileForm}>
+                        <form onSubmit={profileForm.handleSubmit(onProfileSubmit)} className="space-y-8">
                            
                             <div className="space-y-2">
                                 <FormLabel>Profile Image</FormLabel>
                                 <div className="flex items-center gap-4">
                                     <Avatar className="h-24 w-24">
                                         <AvatarImage src={avatarPreview || undefined} />
-                                        <AvatarFallback>{form.getValues('name')?.charAt(0) ?? 'U'}</AvatarFallback>
+                                        <AvatarFallback>{profileForm.getValues('name')?.charAt(0) ?? 'U'}</AvatarFallback>
                                     </Avatar>
                                     <Button variant="outline" size="sm" type="button" onClick={() => fileInputRef.current?.click()}>
                                         <Upload className="mr-2 h-4 w-4" />
@@ -204,18 +244,18 @@ export default function ProfilePage() {
                             </div>
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                <FormField control={form.control} name="name" render={({ field }) => (<FormItem><FormLabel>Name</FormLabel><FormControl><Input placeholder="Your full name" {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name="nic" render={({ field }) => (<FormItem><FormLabel>NIC</FormLabel><FormControl><Input placeholder="123456789V" {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name="designation" render={({ field }) => (<FormItem><FormLabel>Designation with Grade</FormLabel><FormControl><Input placeholder="e.g., Staff Assistant - Grade II" {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name="dob" render={({ field }) => (<FormItem><FormLabel>Date of Birth</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name="mobile" render={({ field }) => (<FormItem><FormLabel>Mobile Number</FormLabel><FormControl><Input placeholder="+94771234567" {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name="appointmentDate" render={({ field }) => (<FormItem><FormLabel>Appointment Date</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={profileForm.control} name="name" render={({ field }) => (<FormItem><FormLabel>Name</FormLabel><FormControl><Input placeholder="Your full name" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={profileForm.control} name="nic" render={({ field }) => (<FormItem><FormLabel>NIC</FormLabel><FormControl><Input placeholder="123456789V" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={profileForm.control} name="designation" render={({ field }) => (<FormItem><FormLabel>Designation with Grade</FormLabel><FormControl><Input placeholder="e.g., Staff Assistant - Grade II" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={profileForm.control} name="dob" render={({ field }) => (<FormItem><FormLabel>Date of Birth</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={profileForm.control} name="mobile" render={({ field }) => (<FormItem><FormLabel>Mobile Number</FormLabel><FormControl><Input placeholder="+94771234567" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={profileForm.control} name="appointmentDate" render={({ field }) => (<FormItem><FormLabel>Appointment Date</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>)} />
                                 
-                                <FormField control={form.control} name="basicSalary" render={({ field }) => (<FormItem><FormLabel>Basic Salary</FormLabel><FormControl><Input placeholder="e.g., 50000.00" {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name="salaryCode" render={({ field }) => (<FormItem><FormLabel>Salary Code</FormLabel><FormControl><Input placeholder="e.g., SC-123" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={profileForm.control} name="basicSalary" render={({ field }) => (<FormItem><FormLabel>Basic Salary</FormLabel><FormControl><Input placeholder="e.g., 50000.00" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={profileForm.control} name="salaryCode" render={({ field }) => (<FormItem><FormLabel>Salary Code</FormLabel><FormControl><Input placeholder="e.g., SC-123" {...field} /></FormControl><FormMessage /></FormItem>)} />
 
                                 <FormField
-                                    control={form.control}
+                                    control={profileForm.control}
                                     name="division"
                                     render={({ field }) => (
                                     <FormItem>
@@ -237,7 +277,7 @@ export default function ProfilePage() {
                                 />
                                 {selectedDivision === 'Other' && (
                                     <FormField
-                                        control={form.control}
+                                        control={profileForm.control}
                                         name="divisionRemarks"
                                         render={({ field }) => (
                                         <FormItem className="lg:col-span-2">
@@ -253,11 +293,11 @@ export default function ProfilePage() {
                             <div className="space-y-4">
                                <h3 className="text-lg font-medium">Inventory Checklist</h3>
                                <div className="space-y-2 rounded-md border p-4 grid grid-cols-2 gap-4">
-                                    <FormField control={form.control} name="inventory.pcLaptop" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>PC/Laptop</FormLabel></div></FormItem>)} />
-                                    <FormField control={form.control} name="inventory.lgnAccount" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>LGN Account</FormLabel></div></FormItem>)} />
-                                    <FormField control={form.control} name="inventory.router" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>Router</FormLabel></div></FormItem>)} />
-                                    <FormField control={form.control} name="inventory.ups" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>UPS</FormLabel></div></FormItem>)} />
-                                    <FormField control={form.control} name="inventory.printer" render={({ field }) => (<FormItem className="col-span-2"><FormLabel>Printer Name</FormLabel><FormControl><Input placeholder="e.g., HP LaserJet Pro M404dn" {...field.value ? { ...field, value: field.value } : { ...field, value: '' }} /></FormControl><FormMessage /></FormItem>)} />
+                                    <FormField control={profileForm.control} name="inventory.pcLaptop" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>PC/Laptop</FormLabel></div></FormItem>)} />
+                                    <FormField control={profileForm.control} name="inventory.lgnAccount" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>LGN Account</FormLabel></div></FormItem>)} />
+                                    <FormField control={profileForm.control} name="inventory.router" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>Router</FormLabel></div></FormItem>)} />
+                                    <FormField control={profileForm.control} name="inventory.ups" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>UPS</FormLabel></div></FormItem>)} />
+                                    <FormField control={profileForm.control} name="inventory.printer" render={({ field }) => (<FormItem className="col-span-2"><FormLabel>Printer Name</FormLabel><FormControl><Input placeholder="e.g., HP LaserJet Pro M404dn" {...field.value ? { ...field, value: field.value } : { ...field, value: '' }} /></FormControl><FormMessage /></FormItem>)} />
                                 </div>
                             </div>
                             
@@ -294,8 +334,65 @@ export default function ProfilePage() {
                             </div>
 
 
-                            <Button type="submit" disabled={form.formState.isSubmitting}>
-                                {form.formState.isSubmitting ? 'Saving...' : 'Save Changes'}
+                            <Button type="submit" disabled={profileForm.formState.isSubmitting}>
+                                {profileForm.formState.isSubmitting ? 'Saving...' : 'Save Changes'}
+                            </Button>
+                        </form>
+                    </Form>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-primary" /> Change Password</CardTitle>
+                    <CardDescription>
+                        Update your password here. Make sure it's a strong one.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <Form {...passwordForm}>
+                        <form onSubmit={passwordForm.handleSubmit(onPasswordSubmit)} className="space-y-4 max-w-sm">
+                             <FormField
+                                control={passwordForm.control}
+                                name="currentPassword"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Current Password</FormLabel>
+                                        <FormControl>
+                                            <Input type="password" placeholder="••••••••" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                             <FormField
+                                control={passwordForm.control}
+                                name="newPassword"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>New Password</FormLabel>
+                                        <FormControl>
+                                            <Input type="password" placeholder="••••••••" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                             <FormField
+                                control={passwordForm.control}
+                                name="confirmPassword"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Confirm New Password</FormLabel>
+                                        <FormControl>
+                                            <Input type="password" placeholder="••••••••" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <Button type="submit" disabled={passwordForm.formState.isSubmitting}>
+                                {passwordForm.formState.isSubmitting ? 'Updating Password...' : 'Update Password'}
                             </Button>
                         </form>
                     </Form>
