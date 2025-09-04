@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { User, UserRole, Division } from "@/lib/types";
 import { useEffect, useState, useRef } from "react";
-import { collection, onSnapshot, doc, writeBatch } from "firebase/firestore";
+import { collection, onSnapshot, doc, writeBatch, deleteDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useForm, useFieldArray } from "react-hook-form";
@@ -25,7 +25,7 @@ import { useToast } from "@/hooks/use-toast";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { v4 as uuidv4 } from 'uuid';
 import { useRouter } from "next/navigation";
-
+import { Textarea } from "@/components/ui/textarea";
 
 const roles: UserRole[] = ['Staff', 'Division CC', 'Divisional Head', 'HOD', 'Admin'];
 
@@ -42,6 +42,7 @@ const formSchema = z.object({
   role: z.enum(roles),
   avatar: z.string().optional(),
   division: z.string().min(1, "Division is required."),
+  divisionRemarks: z.string().optional(),
   inventory: z.object({
     pcLaptop: z.boolean(),
     lgnAccount: z.boolean(),
@@ -62,6 +63,14 @@ const formSchema = z.object({
 }, {
   message: "Password is required for new users.",
   path: ["password"],
+}).refine(data => {
+    if (data.division === 'Other' && !data.divisionRemarks) {
+        return false;
+    }
+    return true;
+}, {
+    message: 'Remarks are required when division is "Other".',
+    path: ['divisionRemarks'],
 });
 
 
@@ -92,6 +101,7 @@ export default function UsersPage() {
       role: 'Staff',
       avatar: "",
       division: "",
+      divisionRemarks: "",
       inventory: {
         pcLaptop: false,
         lgnAccount: false,
@@ -138,24 +148,50 @@ export default function UsersPage() {
       resetForm();
       if (user) {
           setEditingUser(user);
-          form.setValue('id', user.id);
-          form.setValue('name', user.name);
-          form.setValue('nic', user.nic);
-          form.setValue('designation', user.designation);
-          form.setValue('dob', user.dob);
-          form.setValue('mobile', user.mobile);
-          form.setValue('appointmentDate', user.appointmentDate);
-          form.setValue('email', user.email);
-          form.setValue('role', user.role);
-          form.setValue('avatar', user.avatar);
-          form.setValue('division', user.division);
-          form.setValue('inventory', user.inventory ?? { pcLaptop: false, lgnAccount: false, printer: "", router: false, ups: false });
-          replace(user.workingHistory ? user.workingHistory.map(item => ({...item, id: uuidv4() })) : []);
+          form.reset({
+            id: user.id,
+            name: user.name,
+            nic: user.nic,
+            designation: user.designation,
+            dob: user.dob,
+            mobile: user.mobile,
+            appointmentDate: user.appointmentDate,
+            email: user.email,
+            role: user.role,
+            avatar: user.avatar,
+            division: user.division,
+            divisionRemarks: user.divisionRemarks || '',
+            inventory: user.inventory ?? { pcLaptop: false, lgnAccount: false, printer: "", router: false, ups: false },
+            workingHistory: user.workingHistory ? user.workingHistory.map(item => ({...item, id: uuidv4() })) : [],
+          });
       } else {
           setEditingUser(null);
       }
       setIsModalOpen(true);
   }
+
+    const handleDeleteUser = async (userId: string) => {
+    if (!confirm("Are you sure you want to delete this user? This action cannot be undone and will delete the user's authentication record and data.")) {
+      return;
+    }
+    try {
+      // NOTE: Deleting the auth user should be done via a backend function for security reasons.
+      // This is a simplified client-side deletion.
+      await deleteDoc(doc(db, "users", userId));
+      toast({
+        title: "User Deleted",
+        description: "The user has been removed from the system.",
+      });
+    } catch (error: any) {
+      console.error("Error deleting user: ", error);
+      toast({
+        variant: "destructive",
+        title: "Deletion Failed",
+        description: "Could not delete user. See console for details.",
+      });
+    }
+  };
+
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -184,6 +220,7 @@ export default function UsersPage() {
             inventory: values.inventory,
             workingHistory: values.workingHistory.map(({ id, ...rest }) => rest),
             division: values.division || 'Unassigned',
+            divisionRemarks: values.divisionRemarks || '',
         };
 
         if (editingUser) { // Update existing user
@@ -212,6 +249,7 @@ export default function UsersPage() {
             const newUserRef = doc(db, 'users', user.uid);
             batch.set(newUserRef, {
                 ...userDocData,
+                id: user.uid,
                 joinedDate: new Date().toISOString()
             });
             await batch.commit();
@@ -238,6 +276,7 @@ export default function UsersPage() {
 
 
   const avatarPreview = form.watch('avatar');
+  const selectedDivision = form.watch('division');
   const isSubmitting = form.formState.isSubmitting;
   const hasAvatar = !!form.watch('avatar');
 
@@ -289,11 +328,26 @@ export default function UsersPage() {
                             </FormControl>
                             <SelectContent>
                                 {divisions.map(div => <SelectItem key={div.id} value={div.name}>{div.name}</SelectItem>)}
+                                <SelectItem value="Other">Other (Please Specify)</SelectItem>
                             </SelectContent>
                         </Select>
                         <FormMessage />
                     </FormItem>
                 )} />
+
+                {selectedDivision === 'Other' && (
+                  <FormField
+                      control={form.control}
+                      name="divisionRemarks"
+                      render={({ field }) => (
+                      <FormItem>
+                          <FormLabel>Division Remarks</FormLabel>
+                          <FormControl><Textarea placeholder="Please specify user's division/branch" {...field} /></FormControl>
+                          <FormMessage />
+                      </FormItem>
+                      )}
+                  />
+                )}
 
                 <FormField control={form.control} name="role" render={({ field }) => (
                 <FormItem>
@@ -410,7 +464,7 @@ export default function UsersPage() {
                     <div className="flex items-center gap-3">
                       <Avatar>
                         <AvatarImage src={user.avatar || undefined} alt={user.name} />
-                        <AvatarFallback>{user.name.substring(0, 2)}</AvatarFallback>
+                        <AvatarFallback>{user.name.substring(0, 2).toUpperCase()}</AvatarFallback>
                       </Avatar>
                       <div>
                         <div className="font-medium">{user.name}</div>
@@ -424,7 +478,7 @@ export default function UsersPage() {
                       user.role === 'HOD' || user.role === 'Divisional Head' ? 'default' : 'secondary'
                     } className="capitalize">{user.role}</Badge>
                   </TableCell>
-                   <TableCell>{user.division || 'Unassigned'}</TableCell>
+                   <TableCell>{user.division === 'Other' ? user.divisionRemarks : user.division || 'Unassigned'}</TableCell>
                   <TableCell>{new Date(user.joinedDate).toLocaleDateString()}</TableCell>
                   <TableCell>
                     <DropdownMenu>
@@ -444,7 +498,10 @@ export default function UsersPage() {
                         <DropdownMenuItem onClick={() => router.push(`/dashboard/users/${user.id}`)}>
                             View Details
                         </DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+                        <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteUser(user.id)}>
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

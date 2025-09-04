@@ -17,6 +17,7 @@ import { useAuthState } from "react-firebase-hooks/auth";
 import type { User, Division } from "@/lib/types";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Upload } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 
 
 const profileFormSchema = z.object({
@@ -25,7 +26,16 @@ const profileFormSchema = z.object({
   dob: z.string().min(1, "Date of birth is required."),
   mobile: z.string().min(1, "Mobile number is required."),
   division: z.string().optional(),
+  divisionRemarks: z.string().optional(),
   avatar: z.string().optional(),
+}).refine(data => {
+    if (data.division === 'Other' && !data.divisionRemarks) {
+        return false;
+    }
+    return true;
+}, {
+    message: 'Remarks are required when division is "Other".',
+    path: ['divisionRemarks'],
 });
 
 
@@ -43,6 +53,7 @@ export default function ProfilePage() {
         dob: '',
         mobile: '',
         division: '',
+        divisionRemarks: '',
         avatar: '',
       }
     });
@@ -70,6 +81,7 @@ export default function ProfilePage() {
                         dob: userData.dob || '',
                         mobile: userData.mobile || '',
                         division: userData.division || '',
+                        divisionRemarks: userData.divisionRemarks || '',
                         avatar: userData.avatar || '',
                     });
                 }
@@ -103,6 +115,7 @@ export default function ProfilePage() {
                 dob: values.dob,
                 mobile: values.mobile,
                 division: values.division,
+                divisionRemarks: values.divisionRemarks || '',
                 avatar: values.avatar,
             });
             toast({ title: 'Profile Updated', description: 'Your personal details have been saved.' });
@@ -112,6 +125,8 @@ export default function ProfilePage() {
     };
     
     const avatarPreview = form.watch('avatar');
+    const selectedDivision = form.watch('division');
+
 
     if (loadingAuth) {
         return <div className="flex h-screen items-center justify-center">Loading...</div>;
@@ -169,12 +184,26 @@ export default function ProfilePage() {
                                             </FormControl>
                                             <SelectContent>
                                                 {divisions.map(div => <SelectItem key={div.id} value={div.name}>{div.name}</SelectItem>)}
+                                                 <SelectItem value="Other">Other (Please Specify)</SelectItem>
                                             </SelectContent>
                                         </Select>
                                         <FormMessage />
                                     </FormItem>
                                     )}
                                 />
+                                {selectedDivision === 'Other' && (
+                                    <FormField
+                                        control={form.control}
+                                        name="divisionRemarks"
+                                        render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Division Remarks</FormLabel>
+                                            <FormControl><Textarea placeholder="Please specify your division/branch" {...field} /></FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                        )}
+                                    />
+                                )}
                             </div>
 
                             <Button type="submit" disabled={form.formState.isSubmitting}>

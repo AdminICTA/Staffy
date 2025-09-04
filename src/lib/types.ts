@@ -1,6 +1,7 @@
 
 
 
+
 export type UserRole = 'Admin' | 'Staff' | 'Division CC' | 'Divisional Head' | 'HOD';
 
 export interface WorkingHistoryItem {
@@ -32,6 +33,7 @@ export interface User {
   workingHistory: WorkingHistoryItem[];
   inventory: Inventory;
   division: string;
+  divisionRemarks?: string;
 }
 
 export interface LeaveRequest {

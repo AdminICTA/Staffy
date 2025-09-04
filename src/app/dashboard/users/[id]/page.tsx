@@ -54,7 +54,7 @@ export default function UserProfilePage() {
       .toUpperCase();
   };
 
-  const InventoryItem = ({ label, value }: { label: string; value: boolean }) => (
+  const InventoryItem = ({ label, value }: { label: string; value: boolean | string | undefined }) => (
     <div className="flex items-center gap-2 text-sm">
       {value ? <Check className="h-4 w-4 text-green-600" /> : <X className="h-4 w-4 text-red-500" />}
       <span className={value ? 'text-foreground' : 'text-muted-foreground'}>{label}</span>
@@ -104,7 +104,7 @@ export default function UserProfilePage() {
                     <h3 className="font-semibold mb-3 flex items-center gap-2"><Briefcase className="h-5 w-5 text-primary" /> Employment Details</h3>
                     <Separator className="mb-3" />
                     <div className="space-y-2 text-sm">
-                        <p><strong>Division:</strong> <span className="text-muted-foreground">{user.division || 'Unassigned'}</span></p>
+                        <p><strong>Division:</strong> <span className="text-muted-foreground">{user.division === 'Other' ? user.divisionRemarks : user.division || 'Unassigned'}</span></p>
                         <p><strong>Appointment Date:</strong> <span className="text-muted-foreground">{user.appointmentDate}</span></p>
                         <p><strong>Joined Date:</strong> <span className="text-muted-foreground">{new Date(user.joinedDate).toLocaleDateString()}</span></p>
                     </div>
@@ -121,7 +121,10 @@ export default function UserProfilePage() {
                           <InventoryItem label="Router" value={user.inventory.router} />
                           <InventoryItem label="UPS" value={user.inventory.ups} />
                           {user.inventory.printer && (
-                              <p className="text-sm pt-2"><strong>Printer:</strong> <span className="text-muted-foreground">{user.inventory.printer}</span></p>
+                                <div className="flex items-center gap-2 text-sm">
+                                <Check className="h-4 w-4 text-green-600" />
+                                <p><strong>Printer:</strong> <span className="text-muted-foreground">{user.inventory.printer}</span></p>
+                                </div>
                           )}
                       </div>
                   </Card>
