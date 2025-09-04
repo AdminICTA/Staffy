@@ -1,5 +1,6 @@
 
 
+
 export type UserRole = 'Admin' | 'Staff' | 'Division CC' | 'Divisional Head' | 'HOD';
 
 export interface WorkingHistoryItem {
@@ -30,7 +31,7 @@ export interface User {
   appointmentDate: string; // ISO string
   workingHistory: WorkingHistoryItem[];
   inventory: Inventory;
-  division?: string; // To identify user's division
+  division: string;
 }
 
 export interface LeaveRequest {
@@ -52,4 +53,9 @@ export interface LeaveRequest {
   userAvatar?: string;
 }
 
-    
+export interface Division {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string; // ISO string
+}

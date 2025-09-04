@@ -12,9 +12,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { User, UserRole } from "@/lib/types";
+import type { User, UserRole, Division } from "@/lib/types";
 import { useEffect, useState, useRef } from "react";
-import { collection, onSnapshot, doc, setDoc, addDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { collection, onSnapshot, doc, writeBatch } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useForm, useFieldArray } from "react-hook-form";
@@ -41,7 +41,7 @@ const formSchema = z.object({
   password: z.string().min(6, "Password must be at least 6 characters.").optional().or(z.literal('')),
   role: z.enum(roles),
   avatar: z.string().optional(),
-  division: z.string().optional(),
+  division: z.string().min(1, "Division is required."),
   inventory: z.object({
     pcLaptop: z.boolean(),
     lgnAccount: z.boolean(),
@@ -67,6 +67,7 @@ const formSchema = z.object({
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
+  const [divisions, setDivisions] = useState<Division[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -90,7 +91,7 @@ export default function UsersPage() {
       password: "",
       role: 'Staff',
       avatar: "",
-      division: "Unassigned",
+      division: "",
       inventory: {
         pcLaptop: false,
         lgnAccount: false,
@@ -110,7 +111,7 @@ export default function UsersPage() {
   const [newHistoryEntry, setNewHistoryEntry] = useState({ name: '', place: '' });
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
+    const unsubscribeUsers = onSnapshot(collection(db, "users"), (snapshot) => {
       const usersData: User[] = [];
       snapshot.forEach((doc) => {
         usersData.push({ id: doc.id, ...doc.data() } as User);
@@ -119,7 +120,18 @@ export default function UsersPage() {
       setLoading(false);
     });
 
-    return () => unsubscribe();
+    const unsubscribeDivisions = onSnapshot(collection(db, "divisions"), (snapshot) => {
+        const divisionsData: Division[] = [];
+        snapshot.forEach((doc) => {
+            divisionsData.push({ id: doc.id, ...doc.data() } as Division);
+        });
+        setDivisions(divisionsData);
+    });
+
+    return () => {
+        unsubscribeUsers();
+        unsubscribeDivisions();
+    };
   }, []);
   
   const handleOpenModal = (user: User | null = null) => {
@@ -137,7 +149,7 @@ export default function UsersPage() {
           form.setValue('role', user.role);
           form.setValue('avatar', user.avatar);
           form.setValue('division', user.division);
-          form.setValue('inventory', user.inventory);
+          form.setValue('inventory', user.inventory ?? { pcLaptop: false, lgnAccount: false, printer: "", router: false, ups: false });
           replace(user.workingHistory ? user.workingHistory.map(item => ({...item, id: uuidv4() })) : []);
       } else {
           setEditingUser(null);
@@ -227,6 +239,7 @@ export default function UsersPage() {
 
   const avatarPreview = form.watch('avatar');
   const isSubmitting = form.formState.isSubmitting;
+  const hasAvatar = !!form.watch('avatar');
 
   return (
     <div className="flex flex-col gap-8">
@@ -264,6 +277,23 @@ export default function UsersPage() {
                 {!editingUser && (
                   <FormField control={form.control} name="password" render={({ field }) => (<FormItem><FormLabel>Password</FormLabel><FormControl><Input type="password" {...field} /></FormControl><FormMessage /></FormItem>)} />
                 )}
+                
+                 <FormField control={form.control} name="division" render={({ field }) => (
+                    <FormItem>
+                        <FormLabel>Division</FormLabel>
+                        <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Select a division" />
+                                </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                                {divisions.map(div => <SelectItem key={div.id} value={div.name}>{div.name}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                        <FormMessage />
+                    </FormItem>
+                )} />
 
                 <FormField control={form.control} name="role" render={({ field }) => (
                 <FormItem>
@@ -281,16 +311,15 @@ export default function UsersPage() {
                 <div className="space-y-2 md:col-span-2">
                 <Label>Profile Image</Label>
                 <div className="flex items-center gap-4">
-                    <div className="relative h-24 w-24 rounded-md border">
-                        <img src={avatarPreview || "https://picsum.photos/200/200"} alt="Profile preview" className="h-full w-full rounded-md object-cover" />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                        <Button variant="outline" size="sm" type="button" onClick={() => fileInputRef.current?.click()}>
-                            <Upload className="mr-2 h-4 w-4" />
-                            Upload Image
-                        </Button>
-                        <Input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleImageUpload} />
-                    </div>
+                    <Avatar className="h-24 w-24">
+                        <AvatarImage src={avatarPreview} />
+                        <AvatarFallback>{form.getValues('name')?.charAt(0) ?? 'U'}</AvatarFallback>
+                    </Avatar>
+                    <Button variant="outline" size="sm" type="button" onClick={() => fileInputRef.current?.click()}>
+                        <Upload className="mr-2 h-4 w-4" />
+                        Upload Image
+                    </Button>
+                    <Input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleImageUpload} />
                 </div>
                 </div>
 
@@ -342,7 +371,7 @@ export default function UsersPage() {
                 <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
                 <Button type="submit" disabled={isSubmitting}>
                     {isSubmitting
-                        ? (editingUser ? 'Saving changes...' : 'Creating user...')
+                        ? (editingUser ? (hasAvatar ? 'Uploading & Saving...' : 'Saving changes...') : (hasAvatar ? 'Uploading & Creating...' : 'Creating user...'))
                         : (editingUser ? 'Save Changes' : 'Create User')
                     }
                 </Button>
@@ -363,6 +392,7 @@ export default function UsersPage() {
               <TableRow>
                 <TableHead>User</TableHead>
                 <TableHead>Role</TableHead>
+                 <TableHead>Division</TableHead>
                 <TableHead>Joined Date</TableHead>
                 <TableHead>
                   <span className="sr-only">Actions</span>
@@ -372,7 +402,7 @@ export default function UsersPage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-center">Loading...</TableCell>
+                  <TableCell colSpan={5} className="text-center">Loading...</TableCell>
                 </TableRow>
               ) : users.map((user) => (
                 <TableRow key={user.id}>
@@ -394,6 +424,7 @@ export default function UsersPage() {
                       user.role === 'HOD' || user.role === 'Divisional Head' ? 'default' : 'secondary'
                     } className="capitalize">{user.role}</Badge>
                   </TableCell>
+                   <TableCell>{user.division || 'Unassigned'}</TableCell>
                   <TableCell>{new Date(user.joinedDate).toLocaleDateString()}</TableCell>
                   <TableCell>
                     <DropdownMenu>

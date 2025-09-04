@@ -4,12 +4,14 @@
 import * as React from 'react'
 import Link from 'next/link'
 import {
+  Briefcase,
   CalendarCheck,
   LayoutDashboard,
   LineChart,
   LogOut,
   Settings,
   Users,
+  UserCog,
 } from 'lucide-react'
 import {
   SidebarProvider,
@@ -41,11 +43,13 @@ import { useToast } from '@/hooks/use-toast'
 import { doc, onSnapshot } from 'firebase/firestore'
 import type { User } from '@/lib/types'
 
-const menuItems = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/dashboard/leave', label: 'Leave', icon: CalendarCheck },
-  { href: '/dashboard/users', label: 'Users', icon: Users },
-  { href: '/dashboard/reports', label: 'Reports', icon: LineChart },
+const allMenuItems = [
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['Admin', 'HOD', 'Divisional Head', 'Division CC', 'Staff'] },
+  { href: '/dashboard/leave', label: 'Leave', icon: CalendarCheck, roles: ['Admin', 'HOD', 'Divisional Head', 'Division CC', 'Staff'] },
+  { href: '/dashboard/users', label: 'Users', icon: Users, roles: ['Admin', 'HOD', 'Divisional Head', 'Division CC'] },
+  { href: '/dashboard/divisions', label: 'Divisions', icon: Briefcase, roles: ['Admin'] },
+  { href: '/dashboard/reports', label: 'Reports', icon: LineChart, roles: ['Admin', 'HOD', 'Divisional Head', 'Division CC'] },
+  { href: '/dashboard/profile', label: 'Personal Details', icon: UserCog, roles: ['Admin', 'HOD', 'Divisional Head', 'Division CC', 'Staff'] },
 ]
 
 export default function DashboardLayout({
@@ -114,8 +118,13 @@ export default function DashboardLayout({
       .map((n) => n[0])
       .join('');
   };
+  
+  const menuItems = React.useMemo(() => {
+    if (!currentUser) return [];
+    return allMenuItems.filter(item => item.roles.includes(currentUser.role));
+  }, [currentUser]);
 
-  if (loading) {
+  if (loading || !currentUser) {
      return (
         <div className="flex h-screen items-center justify-center">
             <p>Loading...</p>
