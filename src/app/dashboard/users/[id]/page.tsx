@@ -77,7 +77,7 @@ export default function UserProfilePage() {
       <Card>
         <CardHeader className="flex flex-col items-center justify-center text-center">
             <Avatar className="h-24 w-24 mb-4 border-2 border-primary">
-                <AvatarImage src={user.avatar} alt={user.name} />
+                <AvatarImage src={user.avatar || undefined} alt={user.name} />
                 <AvatarFallback className="text-3xl">{getInitials(user.name)}</AvatarFallback>
             </Avatar>
             <CardTitle className="text-2xl">{user.name}</CardTitle>

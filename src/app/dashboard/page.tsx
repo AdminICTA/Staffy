@@ -259,7 +259,7 @@ export default function DashboardPage() {
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Avatar className="h-8 w-8">
-                           <AvatarImage src={request.userAvatar} alt={request.userName}/>
+                           <AvatarImage src={request.userAvatar || undefined} alt={request.userName}/>
                            <AvatarFallback>{(request.userName || 'U').charAt(0)}</AvatarFallback>
                         </Avatar>
                         <span className="font-medium">{request.userName || request.userId}</span>

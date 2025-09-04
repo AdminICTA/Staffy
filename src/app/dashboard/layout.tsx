@@ -173,7 +173,7 @@ export default function DashboardLayout({
               >
                 <Avatar className="h-8 w-8">
                   <AvatarImage
-                    src={currentUser?.avatar}
+                    src={currentUser?.avatar || undefined}
                     alt={currentUser?.name}
                   />
                   <AvatarFallback>{currentUser ? getInitials(currentUser.name) : '...'}</AvatarFallback>

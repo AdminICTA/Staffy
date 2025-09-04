@@ -192,7 +192,7 @@ export default function ProfilePage() {
                                 <FormLabel>Profile Image</FormLabel>
                                 <div className="flex items-center gap-4">
                                     <Avatar className="h-24 w-24">
-                                        <AvatarImage src={avatarPreview} />
+                                        <AvatarImage src={avatarPreview || undefined} />
                                         <AvatarFallback>{form.getValues('name')?.charAt(0) ?? 'U'}</AvatarFallback>
                                     </Avatar>
                                     <Button variant="outline" size="sm" type="button" onClick={() => fileInputRef.current?.click()}>
