@@ -8,13 +8,13 @@ import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, PlusCircle, Trash2, Upload, Edit } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { User, UserRole, Division } from "@/lib/types";
 import { useEffect, useState, useRef } from "react";
-import { collection, onSnapshot, doc, writeBatch, deleteDoc } from "firebase/firestore";
+import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useForm, useFieldArray } from "react-hook-form";
@@ -43,6 +43,8 @@ const formSchema = z.object({
   avatar: z.string().optional(),
   division: z.string().min(1, "Division is required."),
   divisionRemarks: z.string().optional(),
+  basicSalary: z.string().optional(),
+  salaryCode: z.string().optional(),
   inventory: z.object({
     pcLaptop: z.boolean(),
     lgnAccount: z.boolean(),
@@ -90,30 +92,32 @@ export default function UsersPage() {
   
   const resetForm = () => {
      form.reset({
-      name: "",
-      nic: "",
-      designation: "",
-      dob: "",
-      mobile: "",
-      appointmentDate: "",
-      email: "",
-      password: "",
-      role: 'Staff',
-      avatar: "",
-      division: "",
-      divisionRemarks: "",
-      inventory: {
-        pcLaptop: false,
-        lgnAccount: false,
-        printer: "",
-        router: false,
-        ups: false,
-      },
-      workingHistory: [],
+        name: "",
+        nic: "",
+        designation: "",
+        dob: "",
+        mobile: "",
+        appointmentDate: "",
+        email: "",
+        password: "",
+        role: 'Staff',
+        avatar: "",
+        division: "",
+        divisionRemarks: "",
+        basicSalary: "",
+        salaryCode: "",
+        inventory: {
+            pcLaptop: false,
+            lgnAccount: false,
+            printer: "",
+            router: false,
+            ups: false,
+        },
+        workingHistory: [],
     });
   }
 
-  const { fields, append, remove, replace } = useFieldArray({
+  const { fields, append, remove } = useFieldArray({
     control: form.control,
     name: "workingHistory",
   });
@@ -161,6 +165,8 @@ export default function UsersPage() {
             avatar: user.avatar,
             division: user.division,
             divisionRemarks: user.divisionRemarks || '',
+            basicSalary: user.basicSalary || '',
+            salaryCode: user.salaryCode || '',
             inventory: user.inventory ?? { pcLaptop: false, lgnAccount: false, printer: "", router: false, ups: false },
             workingHistory: user.workingHistory ? user.workingHistory.map(item => ({...item, id: uuidv4() })) : [],
           });
@@ -196,6 +202,14 @@ export default function UsersPage() {
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+        if (file.size > 1024 * 150) { // 150KB limit
+            toast({
+                variant: 'destructive',
+                title: 'Image Too Large',
+                description: 'Please upload an image smaller than 150KB.',
+            });
+            return;
+        }
       const reader = new FileReader();
       reader.onloadend = () => {
         form.setValue('avatar', reader.result as string);
@@ -207,28 +221,17 @@ export default function UsersPage() {
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
     try {
-        const userDocData = {
-            name: values.name,
-            email: values.email,
-            nic: values.nic,
-            designation: values.designation,
-            dob: values.dob,
-            mobile: values.mobile,
-            appointmentDate: values.appointmentDate,
-            role: values.role,
-            avatar: values.avatar || '',
-            inventory: values.inventory,
-            workingHistory: values.workingHistory.map(({ id, ...rest }) => rest),
-            division: values.division || 'Unassigned',
-            divisionRemarks: values.divisionRemarks || '',
+        const { id, password, ...userDocData } = values;
+
+        const dataToSave = {
+            ...userDocData,
+            workingHistory: values.workingHistory.map(({ id, ...rest }) => rest), // remove uuid
         };
 
-        if (editingUser) { // Update existing user
-            const batch = writeBatch(db);
-            const userRef = doc(db, 'users', editingUser.id);
-            batch.update(userRef, userDocData);
-            await batch.commit();
 
+        if (editingUser) { // Update existing user
+            const userRef = doc(db, 'users', editingUser.id);
+            await updateDoc(userRef, dataToSave);
             toast({
                 title: "User Updated",
                 description: "The user's profile has been successfully updated.",
@@ -245,14 +248,12 @@ export default function UsersPage() {
             });
             
             // 3. Create user document in Firestore
-            const batch = writeBatch(db);
             const newUserRef = doc(db, 'users', user.uid);
-            batch.set(newUserRef, {
-                ...userDocData,
+            await setDoc(newUserRef, {
+                ...dataToSave,
                 id: user.uid,
                 joinedDate: new Date().toISOString()
             });
-            await batch.commit();
 
             toast({
                 title: "User Created",
@@ -303,15 +304,30 @@ export default function UsersPage() {
         </DialogHeader>
         <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)}>
-            <div className="grid max-h-[70vh] grid-cols-1 gap-6 overflow-y-auto p-4 md:grid-cols-2">
+            <div className="grid max-h-[70vh] grid-cols-1 gap-x-6 gap-y-8 overflow-y-auto p-4 md:grid-cols-2 lg:grid-cols-3">
+                <div className="space-y-2 lg:col-span-3">
+                    <Label>Profile Image</Label>
+                    <div className="flex items-center gap-4">
+                        <Avatar className="h-24 w-24">
+                            <AvatarImage src={avatarPreview} />
+                            <AvatarFallback>{form.getValues('name')?.charAt(0) ?? 'U'}</AvatarFallback>
+                        </Avatar>
+                        <Button variant="outline" size="sm" type="button" onClick={() => fileInputRef.current?.click()}>
+                            <Upload className="mr-2 h-4 w-4" />
+                            Borrow Image
+                        </Button>
+                        <Input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleImageUpload} />
+                    </div>
+                </div>
+
                 <FormField control={form.control} name="name" render={({ field }) => (<FormItem><FormLabel>Name</FormLabel><FormControl><Input placeholder="Jane Doe" {...field} /></FormControl><FormMessage /></FormItem>)} />
                 <FormField control={form.control} name="nic" render={({ field }) => (<FormItem><FormLabel>NIC</FormLabel><FormControl><Input placeholder="123456789V" {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="designation" render={({ field }) => (<FormItem><FormLabel>Designation</FormLabel><FormControl><Input placeholder="Software Engineer" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                <FormField control={form.control} name="designation" render={({ field }) => (<FormItem><FormLabel>Designation with Grade</FormLabel><FormControl><Input placeholder="e.g., Staff Assistant - GII" {...field} /></FormControl><FormMessage /></FormItem>)} />
                 <FormField control={form.control} name="dob" render={({ field }) => (<FormItem><FormLabel>Date of Birth</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>)} />
                 <FormField control={form.control} name="mobile" render={({ field }) => (<FormItem><FormLabel>Mobile Number</FormLabel><FormControl><Input placeholder="+94771234567" {...field} /></FormControl><FormMessage /></FormItem>)} />
                 <FormField control={form.control} name="appointmentDate" render={({ field }) => (<FormItem><FormLabel>Appointment Date</FormLabel><FormControl><Input type="date" {...field} /></FormControl><FormMessage /></FormItem>)} />
                 
-                <FormField control={form.control} name="email" render={({ field }) => (<FormItem className="md:col-span-2"><FormLabel>Email</FormLabel><FormControl><Input type="email" placeholder="jane.doe@example.com" {...field} disabled={!!editingUser} /></FormControl><FormMessage /></FormItem>)} />
+                <FormField control={form.control} name="email" render={({ field }) => (<FormItem className="lg:col-span-2"><FormLabel>Email</FormLabel><FormControl><Input type="email" placeholder="jane.doe@example.com" {...field} disabled={!!editingUser} /></FormControl><FormMessage /></FormItem>)} />
                 
                 {!editingUser && (
                   <FormField control={form.control} name="password" render={({ field }) => (<FormItem><FormLabel>Password</FormLabel><FormControl><Input type="password" {...field} /></FormControl><FormMessage /></FormItem>)} />
@@ -328,7 +344,7 @@ export default function UsersPage() {
                             </FormControl>
                             <SelectContent>
                                 {divisions.map(div => <SelectItem key={div.id} value={div.name}>{div.name}</SelectItem>)}
-                                <SelectItem value="Other">Other (Please Specify)</SelectItem>
+                                <SelectItem value="Other">Other (Please Specify in Remarks)</SelectItem>
                             </SelectContent>
                         </Select>
                         <FormMessage />
@@ -340,7 +356,7 @@ export default function UsersPage() {
                       control={form.control}
                       name="divisionRemarks"
                       render={({ field }) => (
-                      <FormItem>
+                      <FormItem className="lg:col-span-2">
                           <FormLabel>Division Remarks</FormLabel>
                           <FormControl><Textarea placeholder="Please specify user's division/branch" {...field} /></FormControl>
                           <FormMessage />
@@ -361,23 +377,12 @@ export default function UsersPage() {
                     <FormMessage />
                 </FormItem>
                 )} />
+                
+                <FormField control={form.control} name="basicSalary" render={({ field }) => (<FormItem><FormLabel>Basic Salary</FormLabel><FormControl><Input placeholder="50000.00" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                <FormField control={form.control} name="salaryCode" render={({ field }) => (<FormItem><FormLabel>Salary Code</FormLabel><FormControl><Input placeholder="SC-123" {...field} /></FormControl><FormMessage /></FormItem>)} />
 
-                <div className="space-y-2 md:col-span-2">
-                <Label>Profile Image</Label>
-                <div className="flex items-center gap-4">
-                    <Avatar className="h-24 w-24">
-                        <AvatarImage src={avatarPreview} />
-                        <AvatarFallback>{form.getValues('name')?.charAt(0) ?? 'U'}</AvatarFallback>
-                    </Avatar>
-                    <Button variant="outline" size="sm" type="button" onClick={() => fileInputRef.current?.click()}>
-                        <Upload className="mr-2 h-4 w-4" />
-                        Upload Image
-                    </Button>
-                    <Input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleImageUpload} />
-                </div>
-                </div>
 
-                <div className="md:col-span-2">
+                <div className="lg:col-span-3">
                 <p className="font-medium mb-2">Inventory Checklist</p>
                 <div className="space-y-2 rounded-md border p-4 grid grid-cols-2 gap-4">
                     <FormField control={form.control} name="inventory.pcLaptop" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>PC/Laptop</FormLabel></div></FormItem>)} />
@@ -388,7 +393,7 @@ export default function UsersPage() {
                 </div>
                 </div>
                 
-                <div className="md:col-span-2 space-y-2">
+                <div className="lg:col-span-3 space-y-2">
                 <Label>Working History</Label>
                 <div className="space-y-2 rounded-md border p-4">
                     <div className="flex items-end gap-2">

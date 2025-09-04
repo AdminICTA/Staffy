@@ -9,7 +9,7 @@ import type { User } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Briefcase, Calendar, Check, CircleUserRound, Mail, Phone, X } from 'lucide-react';
+import { ArrowLeft, Briefcase, Calendar, Check, CircleUserRound, Mail, Phone, X, DollarSign, Fingerprint } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 
@@ -56,8 +56,9 @@ export default function UserProfilePage() {
 
   const InventoryItem = ({ label, value }: { label: string; value: boolean | string | undefined }) => (
     <div className="flex items-center gap-2 text-sm">
-      {value ? <Check className="h-4 w-4 text-green-600" /> : <X className="h-4 w-4 text-red-500" />}
-      <span className={value ? 'text-foreground' : 'text-muted-foreground'}>{label}</span>
+      {value ? <Check className="h-4 w-4 text-green-600" /> : <X className="h-4 w-4 text-destructive" />}
+      <span className={!!value ? 'text-foreground' : 'text-muted-foreground'}>{label}</span>
+      {typeof value === 'string' && value && <span className="text-foreground font-semibold">{value}</span>}
     </div>
   );
 
@@ -87,69 +88,70 @@ export default function UserProfilePage() {
         <CardContent className="mt-4 space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 
-                {/* Personal Information */}
                 <Card className="p-4">
                     <h3 className="font-semibold mb-3 flex items-center gap-2"><CircleUserRound className="h-5 w-5 text-primary" /> Personal Details</h3>
                     <Separator className="mb-3" />
                     <div className="space-y-2 text-sm">
                         <p><strong>Email:</strong> <span className="text-muted-foreground">{user.email}</span></p>
-                        <p><strong>Phone:</strong> <span className="text-muted-foreground">{user.mobile}</span></p>
-                        <p><strong>NIC:</strong> <span className="text-muted-foreground">{user.nic}</span></p>
-                        <p><strong>Date of Birth:</strong> <span className="text-muted-foreground">{user.dob}</span></p>
+                        <p><strong>Phone:</strong> <span className="text-muted-foreground">{user.mobile || 'N/A'}</span></p>
+                        <p><strong>NIC:</strong> <span className="text-muted-foreground">{user.nic || 'N/A'}</span></p>
+                        <p><strong>Date of Birth:</strong> <span className="text-muted-foreground">{user.dob ? new Date(user.dob).toLocaleDateString() : 'N/A'}</span></p>
                     </div>
                 </Card>
 
-                {/* Employment Information */}
                 <Card className="p-4">
                     <h3 className="font-semibold mb-3 flex items-center gap-2"><Briefcase className="h-5 w-5 text-primary" /> Employment Details</h3>
                     <Separator className="mb-3" />
                     <div className="space-y-2 text-sm">
                         <p><strong>Division:</strong> <span className="text-muted-foreground">{user.division === 'Other' ? user.divisionRemarks : user.division || 'Unassigned'}</span></p>
-                        <p><strong>Appointment Date:</strong> <span className="text-muted-foreground">{user.appointmentDate}</span></p>
-                        <p><strong>Joined Date:</strong> <span className="text-muted-foreground">{new Date(user.joinedDate).toLocaleDateString()}</span></p>
+                        <p><strong>Appointment Date:</strong> <span className="text-muted-foreground">{user.appointmentDate ? new Date(user.appointmentDate).toLocaleDateString() : 'N/A'}</span></p>
+                        <p><strong>Joined Date:</strong> <span className="text-muted-foreground">{user.joinedDate ? new Date(user.joinedDate).toLocaleDateString() : 'N/A'}</span></p>
                     </div>
                 </Card>
 
-                 {/* Inventory Checklist */}
-                 {user.inventory && (
+                 <Card className="p-4">
+                    <h3 className="font-semibold mb-3 flex items-center gap-2"><DollarSign className="h-5 w-5 text-primary" /> Salary Details</h3>
+                    <Separator className="mb-3" />
+                    <div className="space-y-2 text-sm">
+                        <p><strong>Basic Salary:</strong> <span className="text-muted-foreground">{user.basicSalary || 'N/A'}</span></p>
+                        <p><strong>Salary Code:</strong> <span className="text-muted-foreground">{user.salaryCode || 'N/A'}</span></p>
+                    </div>
+                </Card>
+            </div>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {user.inventory && (
                   <Card className="p-4">
                       <h3 className="font-semibold mb-3 flex items-center gap-2"><Check className="h-5 w-5 text-primary" /> Inventory</h3>
                       <Separator className="mb-3" />
-                      <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
                           <InventoryItem label="PC / Laptop" value={user.inventory.pcLaptop} />
                           <InventoryItem label="LGN Account" value={user.inventory.lgnAccount} />
                           <InventoryItem label="Router" value={user.inventory.router} />
                           <InventoryItem label="UPS" value={user.inventory.ups} />
-                          {user.inventory.printer && (
-                                <div className="flex items-center gap-2 text-sm">
-                                <Check className="h-4 w-4 text-green-600" />
-                                <p><strong>Printer:</strong> <span className="text-muted-foreground">{user.inventory.printer}</span></p>
-                                </div>
-                          )}
+                          <InventoryItem label="Printer" value={user.inventory.printer} />
                       </div>
                   </Card>
                  )}
-            </div>
-            
-             {/* Working History */}
-            {user.workingHistory && user.workingHistory.length > 0 && (
-                <Card className="p-4">
-                    <h3 className="font-semibold mb-3 flex items-center gap-2"><Calendar className="h-5 w-5 text-primary" /> Working History</h3>
-                     <Separator className="mb-3" />
-                    <div className="space-y-2">
-                    {user.workingHistory.map((item, index) => (
-                        <div key={index} className="flex items-center gap-4 p-2 rounded-md bg-muted/50">
-                            <Briefcase className="h-4 w-4 text-muted-foreground" />
-                            <div>
-                               <p className="font-medium">{item.name}</p>
-                               <p className="text-sm text-muted-foreground">{item.place}</p>
-                            </div>
-                        </div>
-                    ))}
-                    </div>
-                </Card>
-            )}
 
+                {user.workingHistory && user.workingHistory.length > 0 && (
+                    <Card className="p-4">
+                        <h3 className="font-semibold mb-3 flex items-center gap-2"><Calendar className="h-5 w-5 text-primary" /> Working History</h3>
+                         <Separator className="mb-3" />
+                        <div className="space-y-2 max-h-48 overflow-y-auto">
+                        {user.workingHistory.map((item, index) => (
+                            <div key={index} className="flex items-center gap-4 p-2 rounded-md bg-muted/50">
+                                <Briefcase className="h-4 w-4 text-muted-foreground" />
+                                <div>
+                                   <p className="font-medium">{item.name}</p>
+                                   <p className="text-sm text-muted-foreground">{item.place}</p>
+                                </div>
+                            </div>
+                        ))}
+                        </div>
+                    </Card>
+                )}
+            </div>
         </CardContent>
       </Card>
     </div>

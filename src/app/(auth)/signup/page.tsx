@@ -63,7 +63,7 @@ export default function SignupPage() {
         displayName: values.fullName,
       });
       
-      // Create a new user document in Firestore
+      // Create a new user document in Firestore with default values
       await setDoc(doc(db, 'users', user.uid), {
         id: user.uid,
         name: values.fullName,
@@ -76,6 +76,8 @@ export default function SignupPage() {
         dob: '',
         mobile: '',
         appointmentDate: '',
+        basicSalary: '',
+        salaryCode: '',
         workingHistory: [],
         inventory: {
           pcLaptop: false,
@@ -85,6 +87,7 @@ export default function SignupPage() {
           ups: false,
         },
         division: 'Unassigned',
+        divisionRemarks: '',
       });
       
       router.push('/dashboard');
