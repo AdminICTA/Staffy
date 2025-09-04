@@ -16,7 +16,7 @@ import { doc, getDoc, updateDoc, collection, onSnapshot } from "firebase/firesto
 import { useAuthState } from "react-firebase-hooks/auth";
 import type { User, Division } from "@/lib/types";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Upload, Trash2, KeyRound } from "lucide-react";
+import { Upload, Trash2, KeyRound, Eye, EyeOff } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { v4 as uuidv4 } from 'uuid';
@@ -73,6 +73,9 @@ export default function ProfilePage() {
     const [user, loadingAuth] = useAuthState(auth);
     const [divisions, setDivisions] = useState<Division[]>([]);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+    const [showNewPassword, setShowNewPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
     const profileForm = useForm<z.infer<typeof profileFormSchema>>({
       resolver: zodResolver(profileFormSchema),
@@ -358,9 +361,14 @@ export default function ProfilePage() {
                                 render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Current Password</FormLabel>
-                                        <FormControl>
-                                            <Input type="password" placeholder="••••••••" {...field} />
-                                        </FormControl>
+                                        <div className="relative">
+                                            <FormControl>
+                                                <Input type={showCurrentPassword ? "text" : "password"} placeholder="••••••••" {...field} />
+                                            </FormControl>
+                                            <button type="button" onClick={() => setShowCurrentPassword(!showCurrentPassword)} className="absolute inset-y-0 right-0 flex items-center pr-3">
+                                                {showCurrentPassword ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-muted-foreground" />}
+                                            </button>
+                                        </div>
                                         <FormMessage />
                                     </FormItem>
                                 )}
@@ -371,9 +379,14 @@ export default function ProfilePage() {
                                 render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>New Password</FormLabel>
-                                        <FormControl>
-                                            <Input type="password" placeholder="••••••••" {...field} />
-                                        </FormControl>
+                                        <div className="relative">
+                                            <FormControl>
+                                                <Input type={showNewPassword ? "text" : "password"} placeholder="••••••••" {...field} />
+                                            </FormControl>
+                                            <button type="button" onClick={() => setShowNewPassword(!showNewPassword)} className="absolute inset-y-0 right-0 flex items-center pr-3">
+                                                {showNewPassword ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-muted-foreground" />}
+                                            </button>
+                                        </div>
                                         <FormMessage />
                                     </FormItem>
                                 )}
@@ -384,9 +397,14 @@ export default function ProfilePage() {
                                 render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Confirm New Password</FormLabel>
-                                        <FormControl>
-                                            <Input type="password" placeholder="••••••••" {...field} />
-                                        </FormControl>
+                                        <div className="relative">
+                                            <FormControl>
+                                                <Input type={showConfirmPassword ? "text" : "password"} placeholder="••••••••" {...field} />
+                                            </FormControl>
+                                            <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute inset-y-0 right-0 flex items-center pr-3">
+                                                {showConfirmPassword ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-muted-foreground" />}
+                                            </button>
+                                        </div>
                                         <FormMessage />
                                     </FormItem>
                                 )}
@@ -401,5 +419,3 @@ export default function ProfilePage() {
         </div>
     )
 }
-
-    
