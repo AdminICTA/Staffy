@@ -20,6 +20,7 @@ import { Upload, Trash2 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { v4 as uuidv4 } from 'uuid';
+import { Label } from "@/components/ui/label";
 
 const profileFormSchema = z.object({
     name: z.string().min(1, "Name is required."),
@@ -303,3 +304,5 @@ export default function ProfilePage() {
         </div>
     )
 }
+
+    
