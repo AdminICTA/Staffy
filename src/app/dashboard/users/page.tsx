@@ -171,7 +171,6 @@ export default function UsersPage() {
     const unsubscribeUsers = onSnapshot(collection(db, "users"), (snapshot) => {
       let usersData: User[] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as User));
       
-      // If user is a Divisional Head or CC, filter users by their division
       if (currentUser.role === 'Divisional Head' || currentUser.role === 'Division CC') {
          usersData = usersData.filter(user => user.division === currentUser.division);
       }
@@ -332,33 +331,11 @@ export default function UsersPage() {
     setSearchTerm("");
     setFilters(initialFilters);
   }
-
+  
   const handlePrint = () => {
-    const printContainer = document.getElementById('print-container');
-    if (printContainer) {
-      const originalContents = document.body.innerHTML;
-      const printContents = printContainer.innerHTML;
-      
-      const newWindow = window.open('', '', 'height=500, width=800');
-      if(newWindow) {
-        newWindow.document.write('<html><head><title>Print User Details</title>');
-        // You might need to link your stylesheet here for printing
-        newWindow.document.write('<link rel="stylesheet" href="/globals.css" type="text/css" media="print" />');
-        newWindow.document.write('</head><body >');
-        newWindow.document.write(printContents);
-        newWindow.document.write('</body></html>');
-        newWindow.document.close();
-        newWindow.focus();
-        setTimeout(() => {
-            newWindow.print();
-            newWindow.close();
-        }, 250)
-      }
-    }
+    window.print();
   };
   
-  const handleActualPrint = () => window.print();
-
   const avatarPreview = form.watch('avatar');
   const selectedDivision = form.watch('division');
   const isSubmitting = form.formState.isSubmitting;
@@ -369,7 +346,7 @@ export default function UsersPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8 print:gap-2 noprint">
+    <div className="flex flex-col gap-8 print:gap-2" id="users-page">
       <div className="flex items-center justify-between print:hidden">
         <div>
           <h1 className="text-3xl font-bold font-headline">User Management</h1>
@@ -394,10 +371,12 @@ export default function UsersPage() {
           onChange={(e) => setSearchTerm(e.target.value)}
           className="max-w-sm"
         />
-        <Button variant="ghost" onClick={clearFilters} className="text-muted-foreground">
-          <X className="mr-2 h-4 w-4"/>
-          Clear
-        </Button>
+        {(searchTerm || filters.division !== 'all' || filters.role !== 'all' || filters.hasPcLaptop || filters.hasLgnAccount || filters.hasRouter || filters.hasUps) &&
+          <Button variant="ghost" onClick={clearFilters} className="text-muted-foreground">
+            <X className="mr-2 h-4 w-4"/>
+            Clear
+          </Button>
+        }
       </div>
 
 
@@ -617,7 +596,7 @@ export default function UsersPage() {
               <DialogFooter>
                   <Button variant="ghost" onClick={clearFilters}>Clear All Filters</Button>
                   <Button variant="outline" onClick={() => setIsFilterDialogOpen(false)}>Close</Button>
-                  <Button onClick={handleActualPrint}><Printer className="mr-2 h-4 w-4" />Print Results</Button>
+                  <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" />Print Results</Button>
               </DialogFooter>
           </DialogContent>
       </Dialog>
@@ -653,7 +632,7 @@ export default function UsersPage() {
                   <TableRow key={user.id}>
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <Avatar className="print:hidden">
+                        <Avatar className="h-9 w-9 print:hidden">
                           <AvatarImage src={user.avatar || undefined} alt={user.name} />
                           <AvatarFallback>{user.name.substring(0, 2).toUpperCase()}</AvatarFallback>
                         </Avatar>
@@ -709,3 +688,5 @@ export default function UsersPage() {
     </div>
   );
 }
+
+    
