@@ -58,7 +58,7 @@ export default function UserProfilePage() {
     <div className="flex items-center gap-2 text-sm">
       {value ? <Check className="h-4 w-4 text-green-600" /> : <X className="h-4 w-4 text-destructive" />}
       <span className={!!value ? 'text-foreground' : 'text-muted-foreground'}>{label}</span>
-      {typeof value === 'string' && value && <span className="text-foreground font-semibold">{value}</span>}
+      {typeof value === 'string' && value && <span className="text-foreground font-semibold">{`(${value})`}</span>}
     </div>
   );
 

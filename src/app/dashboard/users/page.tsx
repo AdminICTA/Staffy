@@ -80,7 +80,12 @@ const initialVisibleColumns = {
   joinedDate: true,
   mobile: false,
   nic: false,
-  appointmentDate: false
+  appointmentDate: false,
+  designation: false,
+  dob: false,
+  email: false,
+  basicSalary: false,
+  salaryCode: false,
 };
 
 const initialFilters = {
@@ -357,10 +362,12 @@ export default function UsersPage() {
                 <Filter className="mr-2 h-4 w-4" />
                 Filter & Print
             </Button>
-            <Button onClick={() => handleOpenModal()}>
-                <PlusCircle className="mr-2 h-4 w-4" />
-                Add User
-            </Button>
+            {currentUser.role === 'Admin' && (
+                <Button onClick={() => handleOpenModal()}>
+                    <PlusCircle className="mr-2 h-4 w-4" />
+                    Add User
+                </Button>
+            )}
         </div>
       </div>
       
@@ -371,10 +378,10 @@ export default function UsersPage() {
           onChange={(e) => setSearchTerm(e.target.value)}
           className="max-w-sm"
         />
-        {(searchTerm || filters.division !== 'all' || filters.role !== 'all' || filters.hasPcLaptop || filters.hasLgnAccount || filters.hasRouter || filters.hasUps) &&
+        {(searchTerm || Object.values(filters).some(v => v !== 'all' && v !== false)) &&
           <Button variant="ghost" onClick={clearFilters} className="text-muted-foreground">
             <X className="mr-2 h-4 w-4"/>
-            Clear
+            Clear Filters
           </Button>
         }
       </div>
@@ -578,7 +585,7 @@ export default function UsersPage() {
                    <div className="space-y-2">
                       <Label>Columns to Display & Print</Label>
                       <div className="grid grid-cols-3 gap-2">
-                          {Object.keys(visibleColumns).map((key) => (
+                          {Object.keys(initialVisibleColumns).map((key) => (
                               <div key={key} className="flex items-center space-x-2">
                                   <Checkbox 
                                       id={`col-${key}`}
@@ -602,6 +609,10 @@ export default function UsersPage() {
       </Dialog>
       
       <div id="print-container">
+        <div className="hidden print:block text-center mb-4">
+            <h2 className="text-xl font-bold">Staff Details Report</h2>
+            <p className="text-sm">Generated on: {new Date().toLocaleDateString()}</p>
+        </div>
         <Card className="print:shadow-none print:border-none">
           <CardHeader className="print:hidden">
             <CardTitle>All Users</CardTitle>
@@ -614,10 +625,16 @@ export default function UsersPage() {
                   <TableHead>User</TableHead>
                   {visibleColumns.role && <TableHead>Role</TableHead>}
                   {visibleColumns.division && <TableHead>Division</TableHead>}
-                  {visibleColumns.joinedDate && <TableHead>Joined Date</TableHead>}
+                  {visibleColumns.joinedDate && <TableHead>Joined</TableHead>}
                   {visibleColumns.mobile && <TableHead>Mobile</TableHead>}
                   {visibleColumns.nic && <TableHead>NIC</TableHead>}
-                  {visibleColumns.appointmentDate && <TableHead>Appointment Date</TableHead>}
+                  {visibleColumns.appointmentDate && <TableHead>Appointment</TableHead>}
+                  {visibleColumns.designation && <TableHead>Designation</TableHead>}
+                  {visibleColumns.dob && <TableHead>DOB</TableHead>}
+                  {visibleColumns.email && <TableHead className="hidden print:table-cell">Email</TableHead>}
+                  {visibleColumns.basicSalary && <TableHead>Basic Salary</TableHead>}
+                  {visibleColumns.salaryCode && <TableHead>Salary Code</TableHead>}
+                  
                   <TableHead className="print:hidden">
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -638,7 +655,7 @@ export default function UsersPage() {
                         </Avatar>
                         <div>
                           <div className="font-medium">{user.name}</div>
-                          <div className="text-sm text-muted-foreground">{user.email}</div>
+                          <div className="text-sm text-muted-foreground print:hidden">{user.email}</div>
                         </div>
                       </div>
                     </TableCell>
@@ -646,15 +663,20 @@ export default function UsersPage() {
                       <Badge variant={
                         user.role === 'Admin' ? 'destructive' :
                         user.role === 'HOD' || user.role === 'Divisional Head' ? 'default' : 'secondary'
-                      } className="capitalize">{user.role}</Badge>
+                      } className="capitalize print:border print:text-black print:bg-white">{user.role}</Badge>
                     </TableCell>}
                     {visibleColumns.division && <TableCell>{user.division === 'Other' ? user.divisionRemarks : user.division || 'Unassigned'}</TableCell>}
                     {visibleColumns.joinedDate && <TableCell>{user.joinedDate ? new Date(user.joinedDate).toLocaleDateString() : 'N/A'}</TableCell>}
                     {visibleColumns.mobile && <TableCell>{user.mobile || 'N/A'}</TableCell>}
                     {visibleColumns.nic && <TableCell>{user.nic || 'N/A'}</TableCell>}
                     {visibleColumns.appointmentDate && <TableCell>{user.appointmentDate ? new Date(user.appointmentDate).toLocaleDateString() : 'N/A'}</TableCell>}
+                    {visibleColumns.designation && <TableCell>{user.designation || 'N/A'}</TableCell>}
+                    {visibleColumns.dob && <TableCell>{user.dob ? new Date(user.dob).toLocaleDateString() : 'N/A'}</TableCell>}
+                    {visibleColumns.email && <TableCell className="hidden print:table-cell">{user.email}</TableCell>}
+                    {visibleColumns.basicSalary && <TableCell>{user.basicSalary || 'N/A'}</TableCell>}
+                    {visibleColumns.salaryCode && <TableCell>{user.salaryCode || 'N/A'}</TableCell>}
                     <TableCell className="print:hidden">
-                      <DropdownMenu>
+                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button aria-haspopup="true" size="icon" variant="ghost">
                             <MoreHorizontal className="h-4 w-4" />
@@ -663,18 +685,20 @@ export default function UsersPage() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => handleOpenModal(user)}>
-                              <Edit className="mr-2 h-4 w-4" />
-                              Edit
-                          </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => router.push(`/dashboard/users/${user.id}`)}>
                               View Details
                           </DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteUser(user.id)}>
-                              <Trash2 className="mr-2 h-4 w-4" />
-                              Delete
-                          </DropdownMenuItem>
+                          {currentUser.role === 'Admin' && <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => handleOpenModal(user)}>
+                                <Edit className="mr-2 h-4 w-4" />
+                                Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteUser(user.id)}>
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Delete
+                            </DropdownMenuItem>
+                          </>}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -688,5 +712,3 @@ export default function UsersPage() {
     </div>
   );
 }
-
-    
