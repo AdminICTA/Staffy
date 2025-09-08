@@ -94,14 +94,13 @@ export default function LeavePage() {
     // Filter requests based on user role
     if (currentUser.role === 'Staff') {
         q = query(q, where("userId", "==", currentUser.id));
-    } else if (currentUser.role === 'Division CC') {
-        q = query(q, where("recommenderId", "==", currentUser.id));
-    } else if (currentUser.role === 'Divisional Head') {
-        q = query(q, where("recommenderId", "==", currentUser.id));
+    } else if (currentUser.role === 'Division CC' || currentUser.role === 'Divisional Head') {
+        // Show requests from their division OR requests where they are the recommender
+        q = query(q, where("userDivision", "==", currentUser.division));
     } else if (currentUser.role === 'HOD') {
         q = query(q, where("approverId", "==", currentUser.id));
     }
-    // Admin sees all
+    // Admin sees all requests without filters
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const requests: LeaveRequest[] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LeaveRequest));
