@@ -46,7 +46,8 @@ import type { User } from '@/lib/types'
 const allMenuItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['Admin', 'HOD', 'Divisional Head', 'Division CC', 'Staff'] },
   { href: '/dashboard/leave', label: 'Leave', icon: CalendarCheck, roles: ['Admin', 'HOD', 'Divisional Head', 'Division CC', 'Staff'] },
-  { href: '/dashboard/users', label: 'Users', icon: Users, roles: ['Admin', 'HOD', 'Divisional Head', 'Division CC'] },
+  { href: '/dashboard/users', label: 'Users', icon: Users, roles: ['Admin'] },
+  { href: '/dashboard/users', label: 'Staff', icon: Users, roles: ['HOD', 'Divisional Head', 'Division CC'] },
   { href: '/dashboard/divisions', label: 'Divisions', icon: Briefcase, roles: ['Admin'] },
   { href: '/dashboard/reports', label: 'Reports', icon: LineChart, roles: ['Admin', 'HOD', 'Divisional Head', 'Division CC'] },
   { href: '/dashboard/profile', label: 'Personal Details', icon: UserCog, roles: ['Admin', 'HOD', 'Divisional Head', 'Division CC', 'Staff'] },
@@ -149,7 +150,7 @@ export default function DashboardLayout({
         <SidebarContent>
           <SidebarMenu>
             {menuItems.map((item) => (
-              <SidebarMenuItem key={item.href}>
+              <SidebarMenuItem key={item.label}>
                 <SidebarMenuButton
                   asChild
                   isActive={pathname === item.href}
