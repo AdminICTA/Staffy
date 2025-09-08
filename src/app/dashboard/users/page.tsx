@@ -338,7 +338,11 @@ export default function UsersPage() {
   }
   
   const handlePrint = () => {
-    window.print();
+    try {
+      window.print();
+    } catch(e) {
+      console.error("Ignored call to 'print()'. The document is sandboxed, and the 'allow-modals' keyword is not set.", e)
+    }
   };
   
   const avatarPreview = form.watch('avatar');
@@ -352,7 +356,7 @@ export default function UsersPage() {
 
   return (
     <div className="flex flex-col gap-8 print:gap-2" id="users-page">
-      <div className="flex items-center justify-between print:hidden">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between print:hidden gap-4">
         <div>
           <h1 className="text-3xl font-bold font-headline">User Management</h1>
           <p className="text-muted-foreground">Create, view, and manage all user accounts.</p>
@@ -478,12 +482,12 @@ export default function UsersPage() {
 
                 <div className="lg:col-span-3">
                 <p className="font-medium mb-2">Inventory Checklist</p>
-                <div className="space-y-2 rounded-md border p-4 grid grid-cols-2 gap-4">
+                <div className="space-y-2 rounded-md border p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <FormField control={form.control} name="inventory.pcLaptop" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>PC/Laptop</FormLabel></div></FormItem>)} />
                     <FormField control={form.control} name="inventory.lgnAccount" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>LGN Account</FormLabel></div></FormItem>)} />
                     <FormField control={form.control} name="inventory.router" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>Router</FormLabel></div></FormItem>)} />
                     <FormField control={form.control} name="inventory.ups" render={({ field }) => (<FormItem className="flex flex-row items-start space-x-3 space-y-0"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>UPS</FormLabel></div></FormItem>)} />
-                    <FormField control={form.control} name="inventory.printer" render={({ field }) => (<FormItem className="col-span-2"><FormLabel>Printer Name</FormLabel><FormControl><Input placeholder="e.g., HP LaserJet Pro M404dn" {...field.value ? { ...field, value: field.value } : { ...field, value: '' }} /></FormControl><FormMessage /></FormItem>)} />
+                    <FormField control={form.control} name="inventory.printer" render={({ field }) => (<FormItem className="sm:col-span-2"><FormLabel>Printer Name</FormLabel><FormControl><Input placeholder="e.g., HP LaserJet Pro M404dn" {...field.value ? { ...field, value: field.value } : { ...field, value: '' }} /></FormControl><FormMessage /></FormItem>)} />
                 </div>
                 </div>
                 
@@ -546,7 +550,7 @@ export default function UsersPage() {
               <div className="space-y-4 py-4">
                   <div className="space-y-2">
                       <Label>Filters</Label>
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <Select value={filters.division} onValueChange={(value) => setFilters(f => ({...f, division: value}))}>
                               <SelectTrigger><SelectValue placeholder="Filter by Division" /></SelectTrigger>
                               <SelectContent>
@@ -584,7 +588,7 @@ export default function UsersPage() {
                   </div>
                    <div className="space-y-2">
                       <Label>Columns to Display & Print</Label>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                           {Object.keys(initialVisibleColumns).map((key) => (
                               <div key={key} className="flex items-center space-x-2">
                                   <Checkbox 
@@ -600,7 +604,7 @@ export default function UsersPage() {
                       </div>
                   </div>
               </div>
-              <DialogFooter className="sm:justify-between">
+              <DialogFooter className="sm:justify-between flex-col-reverse sm:flex-row gap-2">
                   <Button variant="ghost" onClick={clearFilters}>Clear All Filters</Button>
                   <div className="flex gap-2">
                     <Button variant="outline" onClick={() => setIsFilterDialogOpen(false)}>Close</Button>
@@ -621,93 +625,95 @@ export default function UsersPage() {
             <CardDescription>A list of all users in the system.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>User</TableHead>
-                  {visibleColumns.role && <TableHead>Role</TableHead>}
-                  {visibleColumns.division && <TableHead>Division</TableHead>}
-                  {visibleColumns.joinedDate && <TableHead>Joined</TableHead>}
-                  {visibleColumns.mobile && <TableHead>Mobile</TableHead>}
-                  {visibleColumns.nic && <TableHead>NIC</TableHead>}
-                  {visibleColumns.appointmentDate && <TableHead>Appointment</TableHead>}
-                  {visibleColumns.designation && <TableHead>Designation</TableHead>}
-                  {visibleColumns.dob && <TableHead>DOB</TableHead>}
-                  {visibleColumns.email && <TableHead className="hidden print:table-cell">Email</TableHead>}
-                  {visibleColumns.basicSalary && <TableHead>Basic Salary</TableHead>}
-                  {visibleColumns.salaryCode && <TableHead>Salary Code</TableHead>}
-                  
-                  <TableHead className="print:hidden">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={Object.values(visibleColumns).filter(Boolean).length + 2} className="text-center">Loading...</TableCell>
+                    <TableHead>User</TableHead>
+                    {visibleColumns.role && <TableHead>Role</TableHead>}
+                    {visibleColumns.division && <TableHead>Division</TableHead>}
+                    {visibleColumns.joinedDate && <TableHead>Joined</TableHead>}
+                    {visibleColumns.mobile && <TableHead>Mobile</TableHead>}
+                    {visibleColumns.nic && <TableHead>NIC</TableHead>}
+                    {visibleColumns.appointmentDate && <TableHead>Appointment</TableHead>}
+                    {visibleColumns.designation && <TableHead>Designation</TableHead>}
+                    {visibleColumns.dob && <TableHead>DOB</TableHead>}
+                    {visibleColumns.email && <TableHead className="hidden print:table-cell">Email</TableHead>}
+                    {visibleColumns.basicSalary && <TableHead>Basic Salary</TableHead>}
+                    {visibleColumns.salaryCode && <TableHead>Salary Code</TableHead>}
+                    
+                    <TableHead className="print:hidden">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
                   </TableRow>
-                ) : filteredUsers.map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <Avatar className="h-9 w-9 print:hidden">
-                          <AvatarImage src={user.avatar || undefined} alt={user.name} />
-                          <AvatarFallback>{user.name.substring(0, 2).toUpperCase()}</AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <div className="font-medium">{user.name}</div>
-                          <div className="text-sm text-muted-foreground print:hidden">{user.email}</div>
+                </TableHeader>
+                <TableBody>
+                  {loading ? (
+                    <TableRow>
+                      <TableCell colSpan={Object.values(visibleColumns).filter(Boolean).length + 2} className="text-center">Loading...</TableCell>
+                    </TableRow>
+                  ) : filteredUsers.map((user) => (
+                    <TableRow key={user.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <Avatar className="h-9 w-9 print:hidden">
+                            <AvatarImage src={user.avatar || undefined} alt={user.name} />
+                            <AvatarFallback>{user.name.substring(0, 2).toUpperCase()}</AvatarFallback>
+                          </Avatar>
+                          <div>
+                            <div className="font-medium">{user.name}</div>
+                            <div className="text-sm text-muted-foreground print:hidden">{user.email}</div>
+                          </div>
                         </div>
-                      </div>
-                    </TableCell>
-                    {visibleColumns.role && <TableCell>
-                      <Badge variant={
-                        user.role === 'Admin' ? 'destructive' :
-                        user.role === 'HOD' || user.role === 'Divisional Head' ? 'default' : 'secondary'
-                      } className="capitalize print:border print:text-black print:bg-white">{user.role}</Badge>
-                    </TableCell>}
-                    {visibleColumns.division && <TableCell>{user.division === 'Other' ? user.divisionRemarks : user.division || 'Unassigned'}</TableCell>}
-                    {visibleColumns.joinedDate && <TableCell>{user.joinedDate ? new Date(user.joinedDate).toLocaleDateString() : 'N/A'}</TableCell>}
-                    {visibleColumns.mobile && <TableCell>{user.mobile || 'N/A'}</TableCell>}
-                    {visibleColumns.nic && <TableCell>{user.nic || 'N/A'}</TableCell>}
-                    {visibleColumns.appointmentDate && <TableCell>{user.appointmentDate ? new Date(user.appointmentDate).toLocaleDateString() : 'N/A'}</TableCell>}
-                    {visibleColumns.designation && <TableCell>{user.designation || 'N/A'}</TableCell>}
-                    {visibleColumns.dob && <TableCell>{user.dob ? new Date(user.dob).toLocaleDateString() : 'N/A'}</TableCell>}
-                    {visibleColumns.email && <TableCell className="hidden print:table-cell">{user.email}</TableCell>}
-                    {visibleColumns.basicSalary && <TableCell>{user.basicSalary || 'N/A'}</TableCell>}
-                    {visibleColumns.salaryCode && <TableCell>{user.salaryCode || 'N/A'}</TableCell>}
-                    <TableCell className="print:hidden">
-                       <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button aria-haspopup="true" size="icon" variant="ghost">
-                            <MoreHorizontal className="h-4 w-4" />
-                            <span className="sr-only">Toggle menu</span>
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                          <DropdownMenuItem onClick={() => router.push(`/dashboard/users/${user.id}`)}>
-                              View Details
-                          </DropdownMenuItem>
-                          {currentUser.role === 'Admin' && <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => handleOpenModal(user)}>
-                                <Edit className="mr-2 h-4 w-4" />
-                                Edit
+                      </TableCell>
+                      {visibleColumns.role && <TableCell>
+                        <Badge variant={
+                          user.role === 'Admin' ? 'destructive' :
+                          user.role === 'HOD' || user.role === 'Divisional Head' ? 'default' : 'secondary'
+                        } className="capitalize print:border print:text-black print:bg-white">{user.role}</Badge>
+                      </TableCell>}
+                      {visibleColumns.division && <TableCell>{user.division === 'Other' ? user.divisionRemarks : user.division || 'Unassigned'}</TableCell>}
+                      {visibleColumns.joinedDate && <TableCell>{user.joinedDate ? new Date(user.joinedDate).toLocaleDateString() : 'N/A'}</TableCell>}
+                      {visibleColumns.mobile && <TableCell>{user.mobile || 'N/A'}</TableCell>}
+                      {visibleColumns.nic && <TableCell>{user.nic || 'N/A'}</TableCell>}
+                      {visibleColumns.appointmentDate && <TableCell>{user.appointmentDate ? new Date(user.appointmentDate).toLocaleDateString() : 'N/A'}</TableCell>}
+                      {visibleColumns.designation && <TableCell>{user.designation || 'N/A'}</TableCell>}
+                      {visibleColumns.dob && <TableCell>{user.dob ? new Date(user.dob).toLocaleDateString() : 'N/A'}</TableCell>}
+                      {visibleColumns.email && <TableCell className="hidden print:table-cell">{user.email}</TableCell>}
+                      {visibleColumns.basicSalary && <TableCell>{user.basicSalary || 'N/A'}</TableCell>}
+                      {visibleColumns.salaryCode && <TableCell>{user.salaryCode || 'N/A'}</TableCell>}
+                      <TableCell className="print:hidden">
+                         <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button aria-haspopup="true" size="icon" variant="ghost">
+                              <MoreHorizontal className="h-4 w-4" />
+                              <span className="sr-only">Toggle menu</span>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                            <DropdownMenuItem onClick={() => router.push(`/dashboard/users/${user.id}`)}>
+                                View Details
                             </DropdownMenuItem>
-                            <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteUser(user.id)}>
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                Delete
-                            </DropdownMenuItem>
-                          </>}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                            {currentUser.role === 'Admin' && <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={() => handleOpenModal(user)}>
+                                  <Edit className="mr-2 h-4 w-4" />
+                                  Edit
+                              </DropdownMenuItem>
+                              <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteUser(user.id)}>
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Delete
+                              </DropdownMenuItem>
+                            </>}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </CardContent>
         </Card>
       </div>

@@ -92,7 +92,7 @@ export default function UserProfilePage() {
                     <h3 className="font-semibold mb-3 flex items-center gap-2"><CircleUserRound className="h-5 w-5 text-primary" /> Personal Details</h3>
                     <Separator className="mb-3" />
                     <div className="space-y-2 text-sm">
-                        <p><strong>Email:</strong> <span className="text-muted-foreground">{user.email}</span></p>
+                        <p><strong>Email:</strong> <span className="text-muted-foreground break-all">{user.email}</span></p>
                         <p><strong>Phone:</strong> <span className="text-muted-foreground">{user.mobile || 'N/A'}</span></p>
                         <p><strong>NIC:</strong> <span className="text-muted-foreground">{user.nic || 'N/A'}</span></p>
                         <p><strong>Date of Birth:</strong> <span className="text-muted-foreground">{user.dob ? new Date(user.dob).toLocaleDateString() : 'N/A'}</span></p>
@@ -124,7 +124,7 @@ export default function UserProfilePage() {
                   <Card className="p-4">
                       <h3 className="font-semibold mb-3 flex items-center gap-2"><Check className="h-5 w-5 text-primary" /> Inventory</h3>
                       <Separator className="mb-3" />
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <InventoryItem label="PC / Laptop" value={user.inventory.pcLaptop} />
                           <InventoryItem label="LGN Account" value={user.inventory.lgnAccount} />
                           <InventoryItem label="Router" value={user.inventory.router} />

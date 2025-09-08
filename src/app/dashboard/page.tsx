@@ -156,7 +156,7 @@ export default function DashboardPage() {
         <p className="text-muted-foreground">Welcome back! Here's your team's overview.</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Pending Requests</CardTitle>
@@ -199,7 +199,7 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-7">
+      <div className="grid gap-8 lg:grid-cols-7">
         <Card className="lg:col-span-4">
           <CardHeader>
             <CardTitle className="font-headline">Leave Overview</CardTitle>
@@ -237,52 +237,52 @@ export default function DashboardPage() {
             <CardDescription>The latest leave requests from your team.</CardDescription>
           </CardHeader>
           <CardContent>
-             <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Employee</TableHead>
-                  <TableHead>Dates</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={3} className="text-center">Loading...</TableCell>
-                  </TableRow>
-                ) : recentRequests.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={3} className="text-center">No recent requests found.</TableCell>
-                  </TableRow>
-                ) : recentRequests.map((request) => (
-                  <TableRow key={request.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Avatar className="h-8 w-8">
-                           <AvatarImage src={request.userAvatar || undefined} alt={request.userName}/>
-                           <AvatarFallback>{(request.userName || 'U').charAt(0)}</AvatarFallback>
-                        </Avatar>
-                        <span className="font-medium">{request.userName || request.userId}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {format(new Date(request.startDate), 'MMM d')} - {format(new Date(request.endDate), 'MMM d')}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={getStatusVariant(request.status)}
-                        className={getStatusClass(request.status)}>
-                          {request.status}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+             <div className="overflow-x-auto">
+                 <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Employee</TableHead>
+                      <TableHead>Dates</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {loading ? (
+                      <TableRow>
+                        <TableCell colSpan={3} className="text-center">Loading...</TableCell>
+                      </TableRow>
+                    ) : recentRequests.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={3} className="text-center">No recent requests found.</TableCell>
+                      </TableRow>
+                    ) : recentRequests.map((request) => (
+                      <TableRow key={request.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <Avatar className="h-8 w-8">
+                               <AvatarImage src={request.userAvatar || undefined} alt={request.userName}/>
+                               <AvatarFallback>{(request.userName || 'U').charAt(0)}</AvatarFallback>
+                            </Avatar>
+                            <span className="font-medium whitespace-nowrap">{request.userName || request.userId}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {format(new Date(request.startDate), 'MMM d')} - {format(new Date(request.endDate), 'MMM d')}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={getStatusVariant(request.status)}
+                            className={getStatusClass(request.status)}>
+                              {request.status}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+             </div>
           </CardContent>
         </Card>
       </div>
     </div>
   )
 }
-
-    
