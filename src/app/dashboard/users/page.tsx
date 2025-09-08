@@ -600,10 +600,12 @@ export default function UsersPage() {
                       </div>
                   </div>
               </div>
-              <DialogFooter>
+              <DialogFooter className="sm:justify-between">
                   <Button variant="ghost" onClick={clearFilters}>Clear All Filters</Button>
-                  <Button variant="outline" onClick={() => setIsFilterDialogOpen(false)}>Close</Button>
-                  <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" />Print Results</Button>
+                  <div className="flex gap-2">
+                    <Button variant="outline" onClick={() => setIsFilterDialogOpen(false)}>Close</Button>
+                    <Button onClick={handlePrint}><Printer className="mr-2 h-4 w-4" />Print Results</Button>
+                  </div>
               </DialogFooter>
           </DialogContent>
       </Dialog>
